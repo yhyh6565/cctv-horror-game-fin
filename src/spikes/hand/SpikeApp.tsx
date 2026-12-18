@@ -7,16 +7,19 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import * as THREE from 'three'
 import {
-  CAMERA_FOV_DEG, CAMERA_Z, DEFAULT_PALM_LEN_M, DEPTH_SMOOTHING, EXTENDED_SUM_DEG, GESTURE_COLOR, GESTURE_DEBOUNCE_MS, GLASS_Z,
-  HAND_TRACKING_HZ, POSITION_SMOOTHING, THUMB_STRAIGHT_DEG,
+  CAMERA_FOV_DEG, DEFAULT_PALM_LEN_M, DEPTH_SMOOTHING, EXTENDED_SUM_DEG, FIST_DEG, GESTURE_COLOR, GESTURE_DEBOUNCE_MS,
+  GLASS_Z, HAND_TRACKING_HZ, LOOK_VIEWS, POSITION_SMOOTHING, THUMB_STRAIGHT_DEG,
 } from './config'
+import { Glass } from './Glass'
 import { FakeHand } from './fakeHand'
 import { GhostController, type GhostOutput, type Mode } from './ghostRule'
 import { GhostHand } from './GhostHand'
 import { HologramHand } from './HologramHand'
 import { HandStore, handFlex, useHandInput, VIDEO_ASPECT, type Engine, type EngineGesture, type Source } from './handInput'
 import { basisFromPoints, handToWorld, type HandWorld } from './handSpace'
-import { LONG_FINGERS, type ClassifyDetail, type Gesture, type LongFinger, type ScissorsKind } from './landmarks'
+import {
+  FINGERS, LONG_FINGERS, type ClassifyDetail, type Finger, type FlexAngles, type Gesture, type LongFinger, type ScissorsKind,
+} from './landmarks'
 import { ClipRecorder, RECORD_STEPS, saveClip, type RecordedClip } from './recording'
 
 /** 렌더 루프가 프레임마다 쓰고 읽는 값 */
@@ -31,6 +34,27 @@ export interface SharedPose {
 const params = new URLSearchParams(location.search)
 const LABEL: Record<Gesture, string> = { paper: '보', rock: '바위', scissors: '가위', none: '—' }
 const FINGER_LABEL: Record<LongFinger, string> = { index: '검지', middle: '중지', ring: '약지', pinky: '새끼' }
+/**
+ * 모습 확인용(?ghostPose=rock|paper|scissors): 귀신 손을 규칙 대신 그 모양으로 세운다. 게임 규칙에는 안 쓴다.
+ * 가위는 검지·중지를 펴고 나머지(엄지 포함)는 주먹 각도.
+ */
+const LOOK_POSE = params.get('ghostPose') as Exclude<Gesture, 'none'> | null
+function lookPose(g: Exclude<Gesture, 'none'>): GhostOutput {
+  const open = (f: Finger) => g === 'paper' || (g === 'scissors' && (f === 'index' || f === 'middle'))
+  const pick = (f: Finger) => (open(f) ? [0, 0, 0] : [...FIST_DEG[f]])
+  const zero = () => [0, 0, 0]
+  return {
+    action: 'mirror',
+    base: Object.fromEntries(FINGERS.map((f) => [f, pick(f)])) as unknown as FlexAngles,
+    tremble: Object.fromEntries(FINGERS.map((f) => [f, zero()])) as unknown as FlexAngles,
+    freezePose: false,
+  }
+}
+/** 모습 확인용: ?zoom=3이면 카메라를 그 배율로 당긴다, ?holo=0이면 내 손 홀로그램을 숨긴다 */
+const ZOOM = Number(params.get('zoom')) || 1
+const SHOW_HOLO = params.get('holo') !== '0'
+const VIEW = LOOK_VIEWS[(params.get('view') as keyof typeof LOOK_VIEWS) || 'front'] ?? LOOK_VIEWS.front
+
 const ACTION_LABEL = { mirror: '따라 함', open: '혼자 폄', 'scissors-fail': '펴다 말려 주먹', hesitate: '멈칫' }
 
 interface Stats { fps: number; trackHz: number; dpr: number; width: number; height: number }
@@ -83,6 +107,7 @@ function Scene({ store, mode, pose: poseRef, onTick, onLabel }: {
         performance.now(), mode, store.committed, store.raw, store.committedScissors ?? store.rawScissors,
         handFlex(f),
       )
+      if (LOOK_POSE) pose.ghost = lookPose(LOOK_POSE)
     }
     // 화면 글자: 귀신 손 동작·내 손 모양이 바뀔 때만 React에 알린다
     const key = `${pose.ghost?.action ?? '-'}|${pose.raw}`
@@ -113,11 +138,8 @@ function Scene({ store, mode, pose: poseRef, onTick, onLabel }: {
       <ambientLight intensity={0.35} color="#c9d6dd" />
       <directionalLight position={[0.25, 0.6, 1.5]} intensity={2.6} color="#e8eef2" />
       <pointLight position={[-0.25, 0.3, -0.55]} intensity={1.2} color="#9cc0d4" distance={1.5} />
-      {/* 유리 */}
-      <mesh position={[0, 0, GLASS_Z]}>
-        <planeGeometry args={[1.4, 0.9]} />
-        <meshStandardMaterial color="#9fc2cf" transparent opacity={0.07} metalness={0.6} roughness={0.15} depthWrite={false} />
-      </mesh>
+      {/* 유리: 흐림·색조·비침 */}
+      <Glass />
       <lineSegments position={[0, 0, GLASS_Z]}>
         <edgesGeometry args={[new THREE.PlaneGeometry(1.4, 0.9)]} />
         <lineBasicMaterial color="#2c3a40" />
@@ -127,7 +149,7 @@ function Scene({ store, mode, pose: poseRef, onTick, onLabel }: {
       <Suspense fallback={null}>
         <GhostHand pose={poseRef} onPalmLen={onPalmLen} />
       </Suspense>
-      <HologramHand pose={poseRef} />
+      {SHOW_HOLO && <HologramHand pose={poseRef} />}
     </>
   )
 }
@@ -298,7 +320,8 @@ export function SpikeApp() {
     <div style={{ position: 'fixed', inset: 0, background: '#050607', color: '#cfd8dc', fontFamily: 'system-ui, sans-serif' }}>
       <Canvas
         dpr={[1, 2]}
-        camera={{ position: [0, 0, CAMERA_Z], fov: CAMERA_FOV_DEG, near: 0.01, far: 5 }}
+        camera={{ position: [...VIEW.pos], fov: CAMERA_FOV_DEG, near: 0.01, far: 5, zoom: ZOOM }}
+        onCreated={({ camera }) => camera.lookAt(...VIEW.target)}
         gl={{ antialias: true }}
       >
         <Scene store={store} mode={mode} pose={pose} onTick={setStats} onLabel={(a, r) => { setAction(a); setRaw(r) }} />

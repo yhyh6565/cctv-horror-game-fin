@@ -100,6 +100,69 @@ export const FIST_DEG = {
   pinky: [85, 100, 60],
 } as const
 
+/**
+ * 엄지 주먹 자세(모델 좌표, 손바닥 = +Z): 마디별 [방향, 손톱이 향하는 쪽].
+ * 엄지가 옆으로 남지 않고 검지·중지 가운데 마디 위로 접혀 덮는다. 손가락을 FIST_DEG로 굽혔을 때의 자리에 맞췄다.
+ * 엄지 각도(FIST_DEG.thumb)는 '얼마나 접었나'(0=편 엄지, 주먹 각도=다 접음)로만 쓴다.
+ */
+export const THUMB_FIST_FRAMES: Record<1 | 2 | 3, { dir: [number, number, number]; nail: [number, number, number] }> = {
+  1: { dir: [0.06, 0.89, 0.46], nail: [0.75, -0.1, 0.65] },
+  2: { dir: [-0.53, 0.56, 0.64], nail: [0.3, -0.25, 0.92] },
+  3: { dir: [-0.99, 0.08, -0.08], nail: [0.0, 0.1, 1.0] },
+}
+
+/**
+ * 귀신 손 모습(PRD §11 '핏기 없는 다듬어진 손'). 텍스처 없이 셰이더로 그린다(ghostSkin.ts).
+ * 색은 화면 색(sRGB). 피부는 붉은 기를 뺀 차가운 회백색, 손톱은 피부보다 살짝 어둡고 푸른 회색.
+ */
+export const GHOST_LOOK = {
+  skin: '#cfccc5',
+  mottle: '#9ea4a2', // 얼룩(피부 밑 색 고르지 않음)
+  mottleAmount: 0.22,
+  vein: '#6f8296', // 손등 핏줄 — 푸른 회색, 아주 옅게
+  veinAmount: 0.17,
+  veinWidthM: 0.0024,
+  veinRaise: 0.00014, // 핏줄이 솟은 높이(미터)
+  skinRoughness: 0.62,
+  skinSpecular: 0.45, // 마네킹 광을 빼려고 반사 세기를 낮춘다(기본 1)
+  sheen: 0.25, // 피부 잔털 같은 부드러운 가장자리 빛
+  poreFreq: 650.0, // 숨구멍 무늬 빈도(1/미터)
+  poreDepth: 0.0001, // 높이(미터). 경사 ≈ 높이 × 빈도
+  fineLineDepth: 0.00004, // 더 잔 숨구멍(빈도 2.3배)
+  wrinkleDepth: 0.00004, // 마디 주름(줄 간격 1.6mm)
+  palmLineDepth: 0.00012, // 손금 홈
+  nail: '#bcbcb8', // 핏기 없는 손톱: 피부와 거의 같은 색, 살짝 회색
+  nailRoughness: 0.4, // 손질한 손톱은 피부보다 매끈하다
+  nailMaskTint: 0.50 / 0.74, // GLB의 손톱 정점 색 = NAIL_RGB/SKIN_RGB (ghost_hand.py)
+  cut: '#d6d0c6', // 절단면: 피 없이 매끈한 밀랍색
+  cutRim: '#a9aaa4', // 단면 가장자리의 피부 한 겹
+  cutRoughness: 0.4,
+} as const
+
+/**
+ * 거울 유리(Glass.tsx). 유리 너머 손이 살짝 흐리고 푸르스름하게 어두워 '유리 너머'로 읽히게 한다.
+ * 색조 방향은 PR #7 거울 스파이크(GLASS_TINT #0b1612, 투과 0.72)와 맞춘다 — 여기는 손만 있어 덜 어둡게.
+ */
+export const GLASS = {
+  tint: '#cdd1cf', // 투과 색(곱). PR #7의 어두운 청록 색조 쪽
+  bufferScale: 0.4, // 유리 너머를 화면의 이 배율로 그린다 → 늘어나며 살짝 흐려진다(작을수록 흐림)
+  smudges: 140, // 손자국 얼룩 수(작고 길쭉한 문지른 자국)
+  smudgeStrength: 0.22, // 얼룩 지도 최대 밝기(0~1)
+  reflect: 0.35, // 유리 앞면 비침 세기
+  envIntensity: 0.35, // 비칠 빛이 장면 전체(손 피부)에 주는 세기
+  haze: '#8f9e9b', // 겉면 얼룩이 받는 빛 색
+  hazeOpacity: 0.3, // 얼룩 지도에 곱한다 → 얼룩 자리 불투명도 최대 약 0.07
+} as const
+
+/** 확인용 카메라(?view=). front = 게임 시점, oblique = 비스듬히, back = 거울 뒤에서 손등(핏줄·손톱 확인용) */
+export const LOOK_VIEWS = {
+  front: { pos: [0, 0, CAMERA_Z], target: [0, 0, 0] },
+  // 확대(?zoom) 때 손이 화면 가운데 오도록 게임 시점을 아래로 평행 이동만 한 것
+  'front-hand': { pos: [0, -0.06, CAMERA_Z], target: [0, -0.06, 0] },
+  oblique: { pos: [0.42, 0.06, 0.6], target: [0, -0.06, -0.1] },
+  back: { pos: [0.05, -0.02, -0.62], target: [0, -0.07, -0.1] },
+} as const
+
 /** 홀로그램 색 = 인식된 손 모양(PRD §13 3겹) */
 export const GESTURE_COLOR: Record<Gesture, string> = {
   paper: '#5fe3ff',
