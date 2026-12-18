@@ -4,8 +4,8 @@
 // 화면은 상태를 읽어 그리고, 신호(effects)로 연출을 건다. 판정에 난수를 쓰지 않는다(PRD §2-4).
 import {
   BIND_HIDE_S, DEAD_ABS_CAP_S, DEAD_REACT_S, HAND_LOST_SCARE_S, HAND_LOST_WARN_S, HOLD_DROP_IGNORE_MS, HOLD_FAIL_LIMIT,
-  HOLD_TIME_BY_ANSWERS_S, HOLD_TRANSITION_GRACE_S, PANEL_PRESS_HOLD_MS, PANEL_WINDOW_S, QUESTION_TIMEOUT_S,
-  STAGE1_FLOORS, STAGE1_ROUNDS, STAGE2_BEAT_S, STAGE2_BEAT_SPEEDUP, STAGE2_DRAW_LIMIT,
+  HOLD_AWAY_BANG_S, HOLD_TIME_BY_ANSWERS_S, HOLD_TRANSITION_GRACE_S, PANEL_PRESS_HOLD_MS, PANEL_WINDOW_S, QUESTION_TIMEOUT_S,
+  STAGE1_FLOORS, STAGE1_ROUNDS, STAGE1_STALL_LOSE_S, STAGE1_STALL_WARN_S, STAGE2_BEAT_S, STAGE2_BEAT_SPEEDUP, STAGE2_DRAW_LIMIT,
 } from './config'
 import {
   BEAT_MISS_DEATH, DOOR_STAGE_OPEN, doorStageForStage1Losses, judgeRound, questionAfterLoss,
@@ -49,8 +49,8 @@ export interface RoundLog {
   ghost: Gesture | null
   action: GhostAction | null
   outcome: Outcome
-  /** 2단계에서 패가 된 이유(비김 제한·미응답) */
-  reason?: 'draw-limit' | 'beat-miss'
+  /** 패가 된 이유: 2단계 비김 제한·박자 미응답, 1단계 판 멈춤 10초 */
+  reason?: 'draw-limit' | 'beat-miss' | 'stall'
 }
 
 export type Effect =
@@ -64,6 +64,8 @@ export type Effect =
   | { type: 'beat' }
   | { type: 'beat-miss'; count: number }
   | { type: 'hold-drop'; count: number }
+  /** 거울 속 손이 유리를 쾅 친다: 1단계 판 멈춤 5·10초(§6), 11번 손끝을 뗀 채 5초마다(§9.3). 연출은 화면 몫 */
+  | { type: 'glass-bang'; source: 'stage1-stall' | 'hold-away' }
 
 // ---------- 상태 ----------
 
@@ -88,7 +90,8 @@ export interface GameState {
   redLight: number
   rounds: RoundLog[]
   panel: { floor: number | null; since: number; pressedFloor: number | null }
-  stage1: { played: number; losses: number; calling: boolean }
+  /** callAt = 판 신호 시각(판이 열려 있으면), stallWarned = 5초 쾅을 쳤나 (§6) */
+  stage1: { played: number; losses: number; callAt: number | null; stallWarned: boolean }
   stage2: {
     losses: number
     drawStreak: number
@@ -105,9 +108,12 @@ export interface GameState {
     requiredMs: number
     heldMs: number
     inside: boolean
-    touched: boolean
+    /** 손끝이 버튼 밖에 있기 시작한 시각(장면 시작부터 안 댄 경우 포함). 안에 있으면 null */
     outsideSince: number | null
+    /** 이번 이탈의 500ms 유효 이탈을 이미 셌나(처음부터 안 댄 경우는 세지 않으므로 true로 시작) */
     dropCounted: boolean
+    /** 이번 이탈 동안 5초마다 친 쾅 횟수 */
+    awayBangs: number
     drops: number
   }
 }
@@ -126,12 +132,12 @@ export function createGame(t = 0): GameState {
     redLight: 0,
     rounds: [],
     panel: { floor: null, since: t, pressedFloor: null },
-    stage1: { played: 0, losses: 0, calling: false },
+    stage1: { played: 0, losses: 0, callAt: null, stallWarned: false },
     stage2: { losses: 0, drawStreak: 0, misses: 0, nextBeatAt: null, beat: null },
     question: null,
     answers: 0,
     origin: null,
-    hold: { requiredMs: 0, heldMs: 0, inside: false, touched: false, outsideSince: null, dropCounted: false, drops: 0 },
+    hold: { requiredMs: 0, heldMs: 0, inside: false, outsideSince: null, dropCounted: false, awayBangs: 0, drops: 0 },
   }
 }
 
@@ -198,7 +204,7 @@ function enter(s: GameState, fx: Effect[]): void {
       s.panel = { floor: null, since: s.t, pressedFloor: null }
       break
     case 'stage1':
-      s.stage1.calling = false
+      s.stage1.callAt = null
       break
     case 'no13':
       s.doorStage = DOOR_STAGE_OPEN
@@ -216,9 +222,10 @@ function enter(s: GameState, fx: Effect[]): void {
         requiredMs: HOLD_TIME_BY_ANSWERS_S[s.answers] * S,
         heldMs: 0,
         inside: false,
-        touched: false,
-        outsideSince: null,
-        dropCounted: false,
+        // 처음 손끝을 대기 전: 500ms 유효 이탈로는 세지 않고, 그레이스 뒤 5초마다 쾅만 센다 (§9.3)
+        outsideSince: s.t,
+        dropCounted: true,
+        awayBangs: 0,
         drops: 0,
       }
       break
@@ -229,14 +236,15 @@ function enter(s: GameState, fx: Effect[]): void {
 
 type TimerKind =
   | 'panel-close' | 'panel-press' | 'lost-warn' | 'lost-scare' | 'beat' | 'beat-miss' | 'question-timeout'
-  | 'hold-complete' | 'hold-drop'
+  | 'hold-complete' | 'hold-drop' | 'hold-away-bang' | 'stage1-stall-warn' | 'stage1-stall-lose'
 
 /**
  * 마감이 같은 시각이면 앞에 있는 것이 먼저 (제안, PRD §19-12):
  * 움직이기 시작한 순간에는 버튼이 반응하지 않는다(§4.1). 박자 미응답이 손 소실 점프스케어보다 먼저(덜 가혹한 쪽, §2-6).
  */
 const TIMER_ORDER: readonly TimerKind[] = [
-  'panel-close', 'panel-press', 'beat-miss', 'lost-scare', 'lost-warn', 'beat', 'question-timeout', 'hold-drop', 'hold-complete',
+  'panel-close', 'panel-press', 'beat-miss', 'lost-scare', 'lost-warn', 'beat', 'question-timeout', 'hold-drop', 'hold-away-bang', 'hold-complete',
+  'stage1-stall-warn', 'stage1-stall-lose',
 ]
 
 function timers(s: GameState): { kind: TimerKind; at: number }[] {
@@ -261,15 +269,24 @@ function timers(s: GameState): { kind: TimerKind; at: number }[] {
       }
       break
     }
+    case 'stage1': {
+      const { callAt, stallWarned } = s.stage1
+      if (callAt === null) break
+      if (!stallWarned) out.push({ kind: 'stage1-stall-warn', at: callAt + STAGE1_STALL_WARN_S * S })
+      out.push({ kind: 'stage1-stall-lose', at: callAt + STAGE1_STALL_LOSE_S * S })
+      break
+    }
     case 'question':
       out.push({ kind: 'question-timeout', at: s.sceneSince + QUESTION_TIMEOUT_S * S })
       break
     case 'no11': {
       const hd = s.hold
       if (hd.inside) out.push({ kind: 'hold-complete', at: s.t + hd.requiredMs - hd.heldMs })
-      else if (hd.outsideSince !== null && !hd.dropCounted) {
+      else if (hd.outsideSince !== null) {
+        // 그레이스 안의 이탈 시간은 세지 않는다
         const from = Math.max(hd.outsideSince, s.sceneSince + HOLD_TRANSITION_GRACE_S * S)
-        out.push({ kind: 'hold-drop', at: from + HOLD_DROP_IGNORE_MS })
+        if (!hd.dropCounted) out.push({ kind: 'hold-drop', at: from + HOLD_DROP_IGNORE_MS })
+        out.push({ kind: 'hold-away-bang', at: from + HOLD_AWAY_BANG_S * S * (hd.awayBangs + 1) })
       }
       break
     }
@@ -334,11 +351,28 @@ function fire(s: GameState, kind: TimerKind, fx: Effect[]): void {
       break
     case 'hold-drop':
       s.hold.dropCounted = true
-      s.hold.drops += 1
-      fx.push({ type: 'hold-drop', count: s.hold.drops })
-      if (s.hold.drops >= HOLD_FAIL_LIMIT) go(s, 'hold-fail-limit', fx)
+      holdDrop(s, fx)
+      break
+    case 'hold-away-bang':
+      s.hold.awayBangs += 1
+      fx.push({ type: 'glass-bang', source: 'hold-away' })
+      holdDrop(s, fx)
+      break
+    case 'stage1-stall-warn':
+      s.stage1.stallWarned = true
+      fx.push({ type: 'glass-bang', source: 'stage1-stall' })
+      break
+    case 'stage1-stall-lose':
+      stage1Stall(s, fx)
       break
   }
+}
+
+/** 11번 유효 이탈 1회. 누적 HOLD_FAIL_LIMIT회면 99번 (§9.3) */
+function holdDrop(s: GameState, fx: Effect[]): void {
+  s.hold.drops += 1
+  fx.push({ type: 'hold-drop', count: s.hold.drops })
+  if (s.hold.drops >= HOLD_FAIL_LIMIT) go(s, 'hold-fail-limit', fx)
 }
 
 // ---------- 사건 처리 ----------
@@ -368,8 +402,9 @@ function handle(s: GameState, ev: GameEvent, fx: Effect[]): void {
       s.panel.since = s.t
       return
     case 'round-call':
-      if (s.scene !== 'stage1' || s.stage1.calling) return
-      s.stage1.calling = true
+      if (s.scene !== 'stage1' || s.stage1.callAt !== null) return
+      s.stage1.callAt = s.t
+      s.stage1.stallWarned = false
       tryJudgeStage1(s, fx)
       return
     case 'answer':
@@ -417,16 +452,25 @@ function currentHand(s: GameState): PlayerHand | null {
 
 // §6 1단계
 function tryJudgeStage1(s: GameState, fx: Effect[]): void {
-  if (!s.stage1.calling) return
+  if (s.stage1.callAt === null) return
   const hand = currentHand(s)
   if (hand === null) return
-  s.stage1.calling = false
   const row = judgeRound(hand)
-  const round: RoundLog = { stage: 1, hand, ghost: row.ghost, action: row.action, outcome: row.outcome }
+  endStage1Round(s, { stage: 1, hand, ghost: row.ghost, action: row.action, outcome: row.outcome }, fx)
+}
+
+/** 판이 열린 뒤 STAGE1_STALL_LOSE_S 동안 확정 모양이 없으면 그 판은 패 (§6) */
+function stage1Stall(s: GameState, fx: Effect[]): void {
+  fx.push({ type: 'glass-bang', source: 'stage1-stall' })
+  endStage1Round(s, { stage: 1, hand: null, ghost: null, action: null, outcome: 'lose', reason: 'stall' }, fx)
+}
+
+function endStage1Round(s: GameState, round: RoundLog, fx: Effect[]): void {
+  s.stage1.callAt = null
   s.rounds.push(round)
   fx.push({ type: 'round', round })
 
-  if (row.outcome === 'win') {
+  if (round.outcome === 'win') {
     s.origin = 1
     go(s, 'stage1-win', fx)
     return
@@ -434,7 +478,7 @@ function tryJudgeStage1(s: GameState, fx: Effect[]): void {
   s.stage1.played += 1
   s.floor = STAGE1_FLOORS[s.stage1.played]
   fx.push({ type: 'floor', floor: s.floor })
-  if (row.outcome === 'lose') {
+  if (round.outcome === 'lose') {
     s.stage1.losses += 1
     s.doorStage = doorStageForStage1Losses(s.stage1.losses)
     fx.push({ type: 'door', stage: s.doorStage })
@@ -520,11 +564,10 @@ function onHoldButton(s: GameState, inside: boolean): void {
   if (inside) {
     // 무시할 만큼 짧은 이탈은 버틴 것으로 센다
     if (hd.outsideSince !== null && !hd.dropCounted) hd.heldMs += s.t - hd.outsideSince
-    hd.touched = true
     hd.outsideSince = null
-    hd.dropCounted = false
-  } else if (hd.touched) {
-    // 처음 손끝을 대기 전에는 이탈로 세지 않는다
+  } else {
     hd.outsideSince = s.t
+    hd.dropCounted = false
+    hd.awayBangs = 0
   }
 }

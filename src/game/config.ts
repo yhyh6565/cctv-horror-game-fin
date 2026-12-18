@@ -19,6 +19,10 @@ export const STAGE1_ROUNDS = 3
 export const PANEL_WINDOW_S = 5.0
 /** 검지 끝이 버튼에 머물러야 눌리는 시간 (§4.1) — (제안) §19-11 */
 export const PANEL_PRESS_HOLD_MS = 500
+/** 1단계 판이 열린 뒤 확정 모양 없이 이만큼 지나면 거울 속 손이 유리를 쾅 친다(경고, 벌 없음) (§6) */
+export const STAGE1_STALL_WARN_S = 5.0
+/** 1단계 판이 열린 뒤 확정 모양 없이 이만큼 지나면 한 번 더 치고 그 판은 패 (§6) */
+export const STAGE1_STALL_LOSE_S = 10.0
 /** 2단계 연속 비김 허용. 다음 연속 보는 패 (§7.1) */
 export const STAGE2_DRAW_LIMIT = 2
 /** 2단계 박자 간격 (§7) — (제안) §19-5 */
@@ -33,6 +37,8 @@ export const HOLD_TIME_BY_ANSWERS_S = [20, 35, 50] as const
 export const HOLD_DROP_IGNORE_MS = 500
 /** 11번 장면 전환 직후 그레이스 (§9.3) */
 export const HOLD_TRANSITION_GRACE_S = 1.0
+/** 11번 손끝이 버튼 밖에 있는 상태가 이만큼 이어질 때마다 거울 속 손들이 유리를 치고 유효 이탈 1회 추가 (§9.3) */
+export const HOLD_AWAY_BANG_S = 5.0
 /** 11번 유효 이탈 허용 횟수 — 이 횟수가 되면 99번 (§9.3) */
 export const HOLD_FAIL_LIMIT = 3
 /** 손 인식 갱신 빈도(GPU를 3D와 나눠 쓴다). 입력 층이 쓴다 (§18) */

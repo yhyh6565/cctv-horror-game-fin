@@ -124,6 +124,38 @@ describe('§6 1단계', () => {
     expect(p.state.rounds.map((r) => r.outcome)).toEqual(['lose'])
   })
 
+  it('§6 판이 열린 뒤 확정 모양 없이 5초: 거울 속 손이 유리를 쾅(벌 없음)', () => {
+    const p = new Play().toStage1().show(null).send({ type: 'round-call' }).wait(4999)
+    expect(p.effects.some((e) => e.type === 'glass-bang')).toBe(false)
+    p.wait(1)
+    expect(p.effects.at(-1)).toEqual({ type: 'glass-bang', source: 'stage1-stall' })
+    expect([p.scene, p.state.rounds.length, p.state.floor, p.state.doorStage]).toEqual(['stage1', 0, 1, 0])
+    p.show('paper')
+    expect(p.state.rounds.at(-1)).toMatchObject({ hand: 'paper', outcome: 'draw' })
+  })
+
+  it('§6 10초: 한 번 더 쾅 치고 그 판은 패(층 오름·문 한 단계)', () => {
+    const p = new Play().toStage1().show(null).send({ type: 'round-call' }).wait(9999)
+    expect(p.state.rounds).toHaveLength(0)
+    p.wait(1)
+    expect(p.effects.filter((e) => e.type === 'glass-bang')).toHaveLength(2)
+    expect(p.state.rounds).toEqual([{ stage: 1, hand: null, ghost: null, action: null, outcome: 'lose', reason: 'stall' }])
+    expect([p.state.floor, p.state.doorStage]).toEqual([5, 1])
+  })
+
+  it('§6 멈춤 시간은 판마다 새로 센다, 3판 모두 멈추면 13번', () => {
+    const p = new Play().toStage1().show(null)
+    for (let i = 0; i < 3; i++) p.send({ type: 'round-call' }).wait(10 * S)
+    expect(p.scene).toBe('no13')
+    expect(p.effects.filter((e) => e.type === 'glass-bang')).toHaveLength(6)
+  })
+
+  it('§6 판이 열리기 전에는 멈춤을 세지 않는다', () => {
+    const p = new Play().toStage1().show(null).wait(30 * S)
+    expect(p.effects.some((e) => e.type === 'glass-bang')).toBe(false)
+    expect(p.scene).toBe('stage1')
+  })
+
   it('§5 라운드 기록: 판마다 내 손과 거울 속 손을 남긴다', () => {
     const p = new Play().toStage1().round1('rock').round1('paper')
     expect(p.state.rounds.map((r) => [r.hand, r.ghost])).toEqual([['rock', 'paper'], ['paper', 'paper']])
@@ -433,9 +465,49 @@ describe('§9.3 11번 열림 버튼 버티기', () => {
     expect(p.state.hold.drops).toBe(1)
   })
 
-  it('§9.3 처음 손끝을 대기 전에는 이탈로 세지 않는다', () => {
-    const p = toHold(0).wait(10 * S)
+  it('§9.3 처음부터 손끝을 안 대면 그레이스 1.0초 뒤부터 5초마다 쾅 + 유효 이탈, 3회면 99번', () => {
+    const p = toHold(0)
+    const entry = p.state.sceneSince
+    p.sendAt(entry + 5999, { type: 'tick' })
     expect(p.state.hold.drops).toBe(0)
+    p.wait(1)
+    expect(p.state.hold.drops).toBe(1)
+    expect(p.effects.slice(-2)).toEqual([{ type: 'glass-bang', source: 'hold-away' }, { type: 'hold-drop', count: 1 }])
+    p.sendAt(entry + 11 * S, { type: 'tick' })
+    expect(p.state.hold.drops).toBe(2)
+    p.sendAt(entry + 16 * S, { type: 'tick' })
+    expect(p.scene).toBe('no99')
+  })
+
+  it('§9.3 처음 대기 전 쾅 뒤에 손끝을 대면 그 뒤로는 일반 판정', () => {
+    const p = toHold(0)
+    p.sendAt(p.state.sceneSince + 7 * S, { type: 'hold-button', inside: true })
+    expect(p.state.hold.drops).toBe(1)
+    expect(p.state.hold.heldMs).toBe(0)
+    p.wait(20 * S)
+    expect(p.state.ending).toBe('end-escape')
+  })
+
+  it('§9.3 손끝을 뗀 채: 500ms에 유효 이탈 1, 5초·10초마다 쾅 + 1씩 → 3회면 99번', () => {
+    const p = toHold(2).send({ type: 'hold-button', inside: true }).wait(5 * S).send({ type: 'hold-button', inside: false })
+    p.wait(500)
+    expect(p.state.hold.drops).toBe(1)
+    p.wait(4499)
+    expect(p.state.hold.drops).toBe(1)
+    p.wait(1)
+    expect(p.state.hold.drops).toBe(2)
+    expect(p.effects).toContainEqual({ type: 'glass-bang', source: 'hold-away' })
+    p.wait(5 * S)
+    expect(p.scene).toBe('no99')
+  })
+
+  it('§9.3 돌아오면 쾅 간격도 처음부터 센다', () => {
+    const p = toHold(2).send({ type: 'hold-button', inside: true }).wait(2 * S)
+    p.send({ type: 'hold-button', inside: false }).wait(5 * S) // 유효 이탈 + 쾅 = 2
+    expect(p.state.hold.drops).toBe(2)
+    p.send({ type: 'hold-button', inside: true }).wait(1 * S).send({ type: 'hold-button', inside: false }).wait(499)
+    expect(p.state.hold.drops).toBe(2)
+    p.send({ type: 'hold-button', inside: true }).wait(10 * S)
     expect(p.scene).toBe('no11')
   })
 
