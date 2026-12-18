@@ -2,6 +2,18 @@
 
 <!-- Append new entries at the top. Format: ## YYYY-MM-DD -->
 
+## 2026-12-18
+**Done:**
+- PRD를 3D 재설계판으로 전면 재작성(`docs/PRD.md`), 이전 판 기록 `docs/PRD-history.md` 신설, scenario.md 원문 문장 제거·손 기준으로 수정, CLAUDE.md "No Three.js" 해제
+- Linear 재편: 프로젝트 In Progress, YEO-597·599~606 Canceled, 새 부모 YEO-2700 + 서브 YEO-2701~2709(Backlog, ③부터 ①② blockedBy)
+
+**Decisions:**
+- 연희 2026-12-18 결정 8개를 PRD에 반영(근거 `docs/rebuild-3d-proposal-2026-12.md` 10절). 07-13 미결 3문항 닫힘
+- 3번 답 방식은 미확정 — 추천은 답 풀 + 문장 비교 모델. 한국어 가능 모델은 양자화본 약 118MB로 제안서의 "수십 MB"보다 큼(Hugging Face 파일 목록 확인)
+
+**Blockers:**
+- 만들기 시작은 연희 "만들어" 대기
+
 ## 2026-07-13
 **Done:**
 - YEO-597 진행 상황 리뷰 (HANDOFF + Linear 서브이슈 트리 확인)
