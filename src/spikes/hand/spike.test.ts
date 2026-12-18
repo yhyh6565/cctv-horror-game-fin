@@ -1,7 +1,7 @@
 // 손 스파이크: 가짜 손 분류와 귀신 손 규칙(PRD §5)
 import { describe, expect, it } from 'vitest'
 import { FIST_DEG, GHOST_SCISSORS_CURL_MS, GHOST_SCISSORS_TREMBLE_MS, GESTURE_DEBOUNCE_MS, RECORD_SETTLE_MS } from './config'
-import { evaluate, METHODS } from './evalClip'
+import { evaluate, METHODS, transitionEnds } from './evalClip'
 import { curlFor, poseRightHand, project } from './fakeHand'
 import { GhostController } from './ghostRule'
 import { classify, flexAngles, type Gesture, type ScissorsKind } from './landmarks'
@@ -80,7 +80,7 @@ describe('귀신 손 규칙 (PRD §5)', () => {
 })
 
 describe('녹화 평가', () => {
-  it('자세마다 넘긴 녹화는 지금 규칙으로 모든 자세 100%, 손 바꾸는 시간은 평가에서 빠진다', () => {
+  it('자세마다 넘긴 녹화는 지금 규칙으로 모든 자세 100%, 넘긴 뒤 손을 바꾸기 전 시간은 평가에서 빠진다', () => {
     const frames: RecordedFrame[] = []
     const per = 2500 // 자세마다 길이는 자유
     let t = 0
@@ -88,18 +88,19 @@ describe('녹화 평가', () => {
     for (; t < 1000; t += 1000 / 30) frames.push({ t, step: null, sinceStepMs: t, landmarks: fakeLms('paper'), handedness: 'right' })
     RECORD_STEPS.forEach((s, step) => {
       for (let u = 0; u < per; u += 1000 / 30) {
-        // 넘긴 직전 자세가 손 바꾸는 시간 동안 남아 있다
+        // 연희처럼 Space를 먼저 누르고 1.2초 뒤에 손을 바꾼다
         const prev = RECORD_STEPS[step - 1] ?? s
-        const g = u < RECORD_SETTLE_MS / 2 ? prev : s
+        const g = u < 1200 ? prev : s
         frames.push({ t: t + u, step, sinceStepMs: u, landmarks: fakeLms(g.gesture, g.scissors ?? undefined), handedness: 'right' })
       }
       t += per
     })
     const clip: RecordedClip = { version: 3, engine: 'fake', aspect: ASPECT, hz: 30, steps: RECORD_STEPS, settleMs: RECORD_SETTLE_MS, frames }
     const rows = evaluate(clip, METHODS['규칙·영상 좌표'])
-    expect(rows.map((r) => [r.label, r.view, r.frameRate, r.committedRate]).filter((x) => x[2] !== 1 || x[3] !== 1)).toEqual([])
-    // 확정은 손을 바꾼 뒤 300ms 남짓
-    expect(rows.every((r) => r.commitMs !== null && r.commitMs >= GESTURE_DEBOUNCE_MS && r.commitMs < RECORD_SETTLE_MS)).toBe(true)
+    expect(rows.map((r) => [r.label, r.view, r.frameRate]).filter((x) => x[2] !== 1)).toEqual([])
+    // 손 바꾼 시점을 찾고, 확정은 그 뒤 300ms 남짓(첫 자세는 넘기기 전부터 같은 손이라 0)
+    expect(transitionEnds(clip).slice(1).every((e) => e >= 1200 && e < 1200 + 1000 / 30)).toBe(true)
+    expect(rows.slice(1).every((r) => r.commitMs !== null && r.commitMs >= GESTURE_DEBOUNCE_MS - 1 && r.commitMs < GESTURE_DEBOUNCE_MS + 1000 / 15)).toBe(true)
     // 점이 없으면 놓침으로 센다
     expect(evaluate(clip, METHODS['규칙·실제 3D']).every((r) => r.lost === r.frames && r.frameRate === 0)).toBe(true)
   })

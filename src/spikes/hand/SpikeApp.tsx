@@ -8,7 +8,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type RefOb
 import * as THREE from 'three'
 import {
   CAMERA_FOV_DEG, CAMERA_Z, DEFAULT_PALM_LEN_M, DEPTH_SMOOTHING, EXTENDED_SUM_DEG, GESTURE_COLOR, GESTURE_DEBOUNCE_MS, GLASS_Z,
-  HAND_TRACKING_HZ, POSITION_SMOOTHING, THUMB_OUT_RATIO,
+  HAND_TRACKING_HZ, POSITION_SMOOTHING, THUMB_STRAIGHT_DEG,
 } from './config'
 import { FakeHand } from './fakeHand'
 import { GhostController, type GhostOutput, type Mode } from './ghostRule'
@@ -170,7 +170,7 @@ function DebugPanel({ d, engine }: { d: Debug; engine: Engine }) {
           </div>
         )
       })}
-      <div>엄지 벌림: {d.detail ? d.detail.thumbRatio.toFixed(2) : '—'} (기준 {THUMB_OUT_RATIO})</div>
+      <div>엄지 굽힘: {d.detail ? d.detail.thumbBend.toFixed(0) : '—'}도 (펴짐 기준 {THUMB_STRAIGHT_DEG} 미만)</div>
       <div style={{ marginTop: 6 }}>
         Gesture Recognizer: <b>{engine !== 'gesture' ? '꺼짐' : d.engine ? `${d.engine.name} ${(d.engine.score * 100).toFixed(0)}%` : '—'}</b>
       </div>

@@ -1,5 +1,5 @@
 // 웹캠 손 점 21개 → 손 모양·관절 각도 (YEO-2701 스파이크)
-import { EXTENDED_SUM_DEG, FLEX_BASELINE_DEG, FLEX_MAX_DEG, THUMB_OUT_RATIO } from './config'
+import { EXTENDED_SUM_DEG, FLEX_BASELINE_DEG, FLEX_MAX_DEG, THUMB_STRAIGHT_DEG } from './config'
 
 /** MediaPipe 정규 좌표: x·y는 0~1(영상 기준, y 아래로), z는 손목 기준 깊이(작을수록 카메라 쪽, x와 같은 척도) */
 export type Landmark = { x: number; y: number; z: number }
@@ -70,16 +70,21 @@ export interface ClassifyDetail {
   /** 손가락별 세 마디 굽힘 합(도). EXTENDED_SUM_DEG보다 작으면 펴짐 */
   sums: Record<LongFinger, number>
   extended: Record<LongFinger, boolean>
-  /** 엄지 끝↔검지 뿌리 / 손목↔중지 뿌리. THUMB_OUT_RATIO보다 크면 엄지 벌림 */
-  thumbRatio: number
+  /** 엄지 둘째·셋째 마디 굽힘 합(도). THUMB_STRAIGHT_DEG보다 작으면 엄지 펴짐 */
+  thumbBend: number
 }
 
-/** 손가락이 펴졌나: 세 마디 굽힘 합이 작다(손 방향과 무관) */
-export function classifyDetail(lms: Landmark[], aspect: number): ClassifyDetail {
-  const a = flexAngles(lms, aspect)
-  const p = lms.map((l) => toMetric(l, aspect))
-  const palm = len(sub(p[9], p[0])) || 1
-  const thumbRatio = len(sub(p[4], p[5])) / palm
+/** 판정에 쓸 점 한 벌: 점과 가로세로 비(실제 3D 좌표면 1) */
+export interface PointSet { lms: Landmark[]; aspect: number }
+
+/**
+ * 손가락이 펴졌나: 세 마디 굽힘 합이 작다(손 방향과 무관).
+ * 긴 손가락과 엄지를 다른 점으로 잴 수 있다(handInput judgePoints: 손가락은 실제 3D, 엄지는 영상 좌표).
+ */
+export function classifyDetail(fingers: PointSet, thumb: PointSet = fingers): ClassifyDetail {
+  const a = flexAngles(fingers.lms, fingers.aspect)
+  const t = thumb === fingers ? a.thumb : flexAngles(thumb.lms, thumb.aspect).thumb
+  const thumbBend = t[1] + t[2]
   const sums = {} as Record<LongFinger, number>
   const extended = {} as Record<LongFinger, boolean>
   for (const f of LONG_FINGERS) {
@@ -87,18 +92,18 @@ export function classifyDetail(lms: Landmark[], aspect: number): ClassifyDetail 
     extended[f] = sums[f] < EXTENDED_SUM_DEG
   }
   const { index: i, middle: m, ring: r, pinky: k } = extended
-  const thumbOut = thumbRatio > THUMB_OUT_RATIO
+  const thumbOut = thumbBend < THUMB_STRAIGHT_DEG
   let gesture: Gesture = 'none'
   let scissors: ScissorsKind | null = null
   if (i && m && r && k) gesture = 'paper'
   else if (!i && !m && !r && !k) gesture = 'rock'
   else if (i && m && !r && !k) [gesture, scissors] = ['scissors', 'index-middle']
   else if (i && !m && !r && !k && thumbOut) [gesture, scissors] = ['scissors', 'thumb-index']
-  return { gesture, scissors, sums, extended, thumbRatio }
+  return { gesture, scissors, sums, extended, thumbBend }
 }
 
 export function classify(lms: Landmark[], aspect: number): { gesture: Gesture; scissors: ScissorsKind | null } {
-  const { gesture, scissors } = classifyDetail(lms, aspect)
+  const { gesture, scissors } = classifyDetail({ lms, aspect })
   return { gesture, scissors }
 }
 

@@ -8,7 +8,7 @@ import {
   MIN_DETECTION_CONFIDENCE, MIN_TRACKING_CONFIDENCE, TASKS_VISION_WASM_URL,
 } from './config'
 import { FakeHand } from './fakeHand'
-import { classifyDetail, flexAngles, type ClassifyDetail, type FlexAngles, type Gesture, type Handedness, type Landmark, type ScissorsKind } from './landmarks'
+import { classifyDetail, flexAngles, type ClassifyDetail, type FlexAngles, type Gesture, type Handedness, type Landmark, type PointSet, type ScissorsKind } from './landmarks'
 import type { RecordedClip } from './recording'
 
 export const VIDEO_ASPECT = 640 / 480
@@ -17,13 +17,18 @@ export const VIDEO_ASPECT = 640 / 480
 export interface EngineGesture { name: string; score: number }
 
 /** 판정·귀신 손 구동에 쓸 점: 실제 3D 좌표가 있으면 그것(가로세로 같은 척도라 aspect 1) */
-export function judgePoints(f: HandFrame): { points: Landmark[]; aspect: number; world: boolean } {
-  return CLASSIFY_ON_WORLD && f.world ? { points: f.world, aspect: 1, world: true } : { points: f.landmarks, aspect: VIDEO_ASPECT, world: false }
+/**
+ * 판정에 쓸 점: 기본은 영상 좌표. CLASSIFY_ON_WORLD면 긴 손가락만 실제 3D 좌표(가로세로 같은 척도라 aspect 1).
+ * 엄지는 늘 영상 좌표 — 실제 3D의 엄지 점은 흔들려 곧은 엄지도 15~30도 굽어 나왔다(연희 녹화 2026-12-18).
+ */
+export function judgePoints(f: HandFrame): { fingers: PointSet; thumb: PointSet; world: boolean } {
+  const image = { lms: f.landmarks, aspect: VIDEO_ASPECT }
+  return CLASSIFY_ON_WORLD && f.world ? { fingers: { lms: f.world, aspect: 1 }, thumb: image, world: true } : { fingers: image, thumb: image, world: false }
 }
 
 export function handFlex(f: HandFrame): FlexAngles {
-  const { points, aspect } = judgePoints(f)
-  return flexAngles(points, aspect)
+  const { fingers } = judgePoints(f)
+  return flexAngles(fingers.lms, fingers.aspect)
 }
 
 export interface HandFrame {
@@ -98,7 +103,7 @@ export class HandStore {
     }
     const j = judgePoints(f)
     this.judgedOnWorld = j.world
-    this.detail = classifyDetail(j.points, j.aspect)
+    this.detail = classifyDetail(j.fingers, j.thumb)
     this.raw = this.detail.gesture
     this.rawScissors = this.detail.scissors
     if (this.debounce.push(this.raw, this.rawScissors, f.t)) onCommit(this.raw, this.rawScissors)
