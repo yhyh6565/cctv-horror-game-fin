@@ -11,7 +11,7 @@ matching the release manifest mhr-assets-v1.json).
 
 Modifications by the mirror-vn project (2026-12-18), made with tools/blender/ghost_hand.py:
 - removed identity and expression shape keys (neutral body only);
-- extracted the right hand, cut 3.5 cm proximal to the wrist joint, and capped the cut;
+- extracted the right hand, cut 6 cm proximal to the wrist joint, and capped the cut;
 - kept only the wrist and finger joints (23 bones), merging other weights into the wrist;
 - re-oriented the hand (wrist at origin, fingers up);
 - added baked nail colors (vertex colors) and two materials.
