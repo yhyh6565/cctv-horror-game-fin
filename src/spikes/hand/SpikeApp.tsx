@@ -321,7 +321,7 @@ export function SpikeApp() {
       <Canvas
         dpr={[1, 2]}
         camera={{ position: [...VIEW.pos], fov: CAMERA_FOV_DEG, near: 0.01, far: 5, zoom: ZOOM }}
-        onCreated={({ camera }) => camera.lookAt(...VIEW.target)}
+        onCreated={({ camera }) => camera.lookAt(new THREE.Vector3(...VIEW.target))}
         gl={{ antialias: true }}
       >
         <Scene store={store} mode={mode} pose={pose} onTick={setStats} onLabel={(a, r) => { setAction(a); setRaw(r) }} />
