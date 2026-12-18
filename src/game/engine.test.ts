@@ -150,6 +150,26 @@ describe('§6 1단계', () => {
     expect(p.effects.filter((e) => e.type === 'glass-bang')).toHaveLength(6)
   })
 
+  it('§6 10초 마감 순간에 확정된 모양은 정상 판정(쾅·패 없음)', () => {
+    const p = new Play().toStage1().show(null).send({ type: 'round-call' })
+    p.sendAt(p.t + 10 * S, { type: 'hand', present: true, gesture: 'paper' })
+    expect(p.state.rounds).toEqual([{ stage: 1, hand: 'paper', ghost: 'paper', action: 'mirror', outcome: 'draw' }])
+    expect(p.effects.filter((e) => e.type === 'glass-bang')).toHaveLength(1)
+  })
+
+  it('§12.5 판 신호 때 손이 없으면 손 소실 5초 점프스케어가 5초 쾅보다 먼저', () => {
+    const p = new Play().toStage1().show('paper').hide().send({ type: 'round-call' }).wait(5 * S)
+    expect(p.state.ending).toBe('end-jumpscare')
+    expect(p.effects.some((e) => e.type === 'glass-bang')).toBe(false)
+  })
+
+  it('§19-12 3판째 판 멈춤 패와 손 소실 5초가 같은 순간이면 판 멈춤 패(→ 13번)가 먼저', () => {
+    const p = new Play().toStage1().round1('paper').round1('paper').show(null).send({ type: 'round-call' })
+    p.wait(5 * S).hide().wait(5 * S)
+    expect(p.state.rounds.at(-1)).toMatchObject({ reason: 'stall' })
+    expect(p.scene).toBe('no13')
+  })
+
   it('§6 판이 열리기 전에는 멈춤을 세지 않는다', () => {
     const p = new Play().toStage1().show(null).wait(30 * S)
     expect(p.effects.some((e) => e.type === 'glass-bang')).toBe(false)
@@ -511,14 +531,39 @@ describe('§9.3 11번 열림 버튼 버티기', () => {
     expect(p.scene).toBe('no99')
   })
 
-  it('§9.3 돌아오면 쾅 간격도 처음부터 센다', () => {
+  it('§9.3 돌아온 뒤 다시 떼면 500ms 유효 이탈부터 다시 센다', () => {
     const p = toHold(2).send({ type: 'hold-button', inside: true }).wait(2 * S)
     p.send({ type: 'hold-button', inside: false }).wait(5 * S) // 유효 이탈 + 쾅 = 2
     expect(p.state.hold.drops).toBe(2)
-    p.send({ type: 'hold-button', inside: true }).wait(1 * S).send({ type: 'hold-button', inside: false }).wait(499)
-    expect(p.state.hold.drops).toBe(2)
-    p.send({ type: 'hold-button', inside: true }).wait(10 * S)
+    p.send({ type: 'hold-button', inside: true }).wait(1 * S).send({ type: 'hold-button', inside: false })
+    p.wait(500)
+    expect(p.state.hold.drops).toBe(3) // 새 이탈의 500ms 유효 이탈로 3회 → 99번
+    expect(p.scene).toBe('no99')
+  })
+
+  it('§9.3 돌아온 뒤 새 이탈의 첫 쾅은 떠난 때부터 5초(앞 이탈의 쾅 수를 잇지 않는다)', () => {
+    const p = toHold(2)
+    const entry = p.state.sceneSince
+    p.sendAt(entry + 6 * S, { type: 'tick' }) // 처음부터 안 댐: 6초에 쾅 1
+    expect(p.state.hold.drops).toBe(1)
+    p.send({ type: 'hold-button', inside: true }).wait(1 * S).send({ type: 'hold-button', inside: false })
+    p.wait(500)
+    expect(p.state.hold.drops).toBe(2) // 손을 댄 뒤의 이탈이라 500ms 유효 이탈을 센다
+    p.wait(4499)
     expect(p.scene).toBe('no11')
+    p.wait(1)
+    expect(p.effects.filter((e) => e.type === 'glass-bang')).toHaveLength(2)
+    expect(p.scene).toBe('no99')
+  })
+
+  it('§9.3 11번 전에 버튼에 댄 손끝은 11번 시작부터 버팀으로 센다', () => {
+    const p = new Play().toStage2().pocket(2.5 * S).toNextBeat()
+    expect(p.scene).toBe('no3')
+    p.send({ type: 'hold-button', inside: true }).presented()
+    expect(p.scene).toBe('no11')
+    p.wait(20 * S)
+    expect(p.state.ending).toBe('end-escape')
+    expect(p.state.hold.drops).toBe(0)
   })
 
   it('§12.1 11번에서는 손 소실 타이머가 꺼져 있다', () => {

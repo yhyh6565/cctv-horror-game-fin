@@ -37,14 +37,17 @@ export type GameEvent =
   | { type: 'round-call'; t: number }
   /** 귀신 질문 대답 (§7.2) */
   | { type: 'answer'; t: number; choice: 'truth' | 'lie' }
-  /** 11번: 검지 끝이 열림 버튼 판정 영역 안(히스테리시스·평활은 입력 층) (§9.3) */
+  /**
+   * 검지 끝이 열림 버튼 판정 영역 안(히스테리시스·평활은 입력 층) (§9.3). 판정은 11번에서만 하지만
+   * 11번 전에 보낸 마지막 값도 기억해 11번 시작 상태로 쓴다(버튼에 댄 채 카메라가 돈다)
+   */
   | { type: 'hold-button'; t: number; inside: boolean }
 
 // ---------- 신호(출력) ----------
 
 export interface RoundLog {
   stage: 1 | 2
-  /** 내 손. 박자 미응답이면 null */
+  /** 내 손. 박자 미응답·1단계 판 멈춤이면 null(쾅 친 주먹은 기록하지 않는다, §11.1) */
   hand: PlayerHand | null
   ghost: Gesture | null
   action: GhostAction | null
@@ -107,6 +110,8 @@ export interface GameState {
   answers: number
   /** 3번에 어느 단계에서 왔나 (§3) */
   origin: 1 | 2 | null
+  /** 입력 층이 마지막으로 보낸 열림 버튼 안/밖(장면 무관) */
+  holdButtonInside: boolean
   hold: {
     requiredMs: number
     heldMs: number
@@ -140,6 +145,7 @@ export function createGame(t = 0): GameState {
     question: null,
     answers: 0,
     origin: null,
+    holdButtonInside: false,
     hold: { requiredMs: 0, heldMs: 0, inside: false, outsideSince: null, dropCounted: false, awayBangs: 0, drops: 0 },
   }
 }
@@ -224,9 +230,9 @@ function enter(s: GameState, fx: Effect[]): void {
       s.hold = {
         requiredMs: HOLD_TIME_BY_ANSWERS_S[s.answers] * S,
         heldMs: 0,
-        inside: false,
+        inside: s.holdButtonInside,
         // 처음 손끝을 대기 전: 500ms 유효 이탈로는 세지 않고, 그레이스 뒤 5초마다 쾅만 센다 (§9.3)
-        outsideSince: s.t,
+        outsideSince: s.holdButtonInside ? null : s.t,
         dropCounted: true,
         awayBangs: 0,
         drops: 0,
@@ -243,11 +249,11 @@ type TimerKind =
 
 /**
  * 마감이 같은 시각이면 앞에 있는 것이 먼저 (제안, PRD §19-12):
- * 움직이기 시작한 순간에는 버튼이 반응하지 않는다(§4.1). 박자 미응답이 손 소실 점프스케어보다 먼저(덜 가혹한 쪽, §2-6).
+ * 움직이기 시작한 순간에는 버튼이 반응하지 않는다(§4.1). 박자 미응답·1단계 판 멈춤 패가 손 소실 점프스케어보다 먼저(덜 가혹한 쪽, §2-6).
  */
 const TIMER_ORDER: readonly TimerKind[] = [
-  'panel-close', 'panel-press', 'beat-miss', 'lost-scare', 'lost-scratch', 'lost-warn', 'beat', 'question-timeout', 'hold-drop', 'hold-away-bang', 'hold-complete',
-  'stage1-stall-warn', 'stage1-stall-lose',
+  'panel-close', 'panel-press', 'beat-miss', 'stage1-stall-lose', 'lost-scare', 'lost-scratch', 'lost-warn', 'stage1-stall-warn',
+  'beat', 'question-timeout', 'hold-drop', 'hold-away-bang', 'hold-complete',
 ]
 
 function timers(s: GameState): { kind: TimerKind; at: number }[] {
@@ -566,6 +572,7 @@ function onAnswer(s: GameState, choice: 'truth' | 'lie', fx: Effect[]): void {
 
 // §9.3 11번
 function onHoldButton(s: GameState, inside: boolean): void {
+  s.holdButtonInside = inside
   if (s.scene !== 'no11') return
   const hd = s.hold
   if (inside === hd.inside) return
