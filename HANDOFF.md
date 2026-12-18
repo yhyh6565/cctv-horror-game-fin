@@ -12,10 +12,10 @@ Last session: 2026-12-18 | Status: **active — 기획 확정, 만들기 대기*
 - Linear: 프로젝트 Paused → In Progress. 옛 YEO-597·599~606은 Canceled(대체 티켓 댓글). 새 부모 YEO-2700 + 서브 YEO-2701~2709, 전부 Backlog.
 
 ## What's next
-손·거울 스파이크(YEO-2701·2702)는 둘 다 통과해 main에 들어갔다(PR #7·#8, 2026-12-18). 손 모습은 본 제작: 승인된 기준 그림 `docs/research/hand-spike-2026-12-18/reference/hand-ref-paper-openart.jpg`에 맞춰 CC0 피부 사진 텍스처(PRD §11), 지금 셰이더 `ghostSkin.ts`는 자리표시. 캘리브레이션은 PRD §12.4. 다음 순서는 Linear blockedBy.
+손·거울 스파이크(YEO-2701·2702)는 둘 다 통과해 main에 들어갔다(PR #7·#8, 2026-12-18). 귀신 손 모습 본 제작(YEO-2711)은 연희 승인(2026-12-18 "승인, 디테일은 모션 때"): CC0 피부 결 텍스처(TextureCan) + `ghostSkin.ts` 셰이더, 손목 토막 6 cm(PRD §11, 비교·성능 `docs/research/hand-look-2026-12-18/`). 가까이 보이는 잔주름·마디 주름·더 차가운 톤은 YEO-2712 쾅·근접 장면에서. 캘리브레이션은 PRD §12.4. 다음 순서는 Linear blockedBy.
 
 ## Open decisions
-- PRD §19 Open Questions. 귀신 손 경로(MHR lod0 직접)는 동작 통과로 닫혔다(§19-10). 남은 것: 손가락 묶기 조작 플레이테스트(§19-2), 손 본 제작(기준 그림 승인됨 → CC0 피부 텍스처)을 둘 티켓.
+- PRD §19 Open Questions. 귀신 손 경로(MHR lod0 직접)는 동작 통과로 닫혔다(§19-10). 남은 것: 손가락 묶기 조작 플레이테스트(§19-2).
 
 ## 사람 몫
 - 없음
