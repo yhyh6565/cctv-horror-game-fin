@@ -7,7 +7,7 @@ export const DOOR_STAGES = [
   // 1 실금. 붉은 선 한 줄
   { gap: 0.006, red: 0.6, floorRed: 0, jitter: 0 },
   // 2 손 하나 들어갈 틈
-  { gap: 0.13, red: 1.0, floorRed: 0.35, jitter: 0.004 },
+  { gap: 0.13, red: 1.0, floorRed: 0, jitter: 0.004 },
   // 3 어깨 너비. 붉은 빛이 바닥에 깔린다
   { gap: 0.46, red: 1.0, floorRed: 1.0, jitter: 0.006 },
   // 4 다 열림 (13번 진입)
