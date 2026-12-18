@@ -3,7 +3,7 @@
 // 타이머(손 소실·층 버튼·박자·질문·버티기)는 마감 시각 순서대로 처리하므로, 사건을 얼마나 촘촘히 보내든 결과가 같다.
 // 화면은 상태를 읽어 그리고, 신호(effects)로 연출을 건다. 판정에 난수를 쓰지 않는다(PRD §2-4).
 import {
-  BIND_HIDE_S, DEAD_ABS_CAP_S, DEAD_REACT_S, HAND_LOST_SCARE_S, HAND_LOST_WARN_S, HOLD_DROP_IGNORE_MS, HOLD_FAIL_LIMIT,
+  BIND_HIDE_S, DEAD_ABS_CAP_S, DEAD_REACT_S, HAND_LOST_SCARE_S, HAND_LOST_SCRATCH_S, HAND_LOST_WARN_S, HOLD_DROP_IGNORE_MS, HOLD_FAIL_LIMIT,
   HOLD_AWAY_BANG_S, HOLD_TIME_BY_ANSWERS_S, HOLD_TRANSITION_GRACE_S, PANEL_PRESS_HOLD_MS, PANEL_WINDOW_S, QUESTION_TIMEOUT_S,
   STAGE1_FLOORS, STAGE1_ROUNDS, STAGE1_STALL_LOSE_S, STAGE1_STALL_WARN_S, STAGE2_BEAT_S, STAGE2_BEAT_SPEEDUP, STAGE2_DRAW_LIMIT,
 } from './config'
@@ -60,6 +60,8 @@ export type Effect =
   | { type: 'door'; stage: number }
   | { type: 'red-light'; level: number }
   | { type: 'hand-lost-warning'; on: boolean }
+  /** 손 소실 5초 직전: 거울 속 손이 손톱으로 유리를 긁는다 (§11.1 공격 ①) */
+  | { type: 'hand-lost-scratch' }
   | { type: 'bound' }
   | { type: 'beat' }
   | { type: 'beat-miss'; count: number }
@@ -81,6 +83,7 @@ export interface GameState {
     /** 1·2단계에서 손이 없던 누적 시간(질문·독백 동안 멈춤, 손이 돌아오면 0) (§12.1) */
     lostMs: number
     lostWarned: boolean
+    lostScratched: boolean
     /** 아래 가장자리로 빠진 시각(주머니 동작 중) (§8) */
     pocketSince: number | null
   }
@@ -125,7 +128,7 @@ export function createGame(t = 0): GameState {
     sceneSince: t,
     ending: null,
     scissors: null,
-    hand: { present: false, gesture: null, lostMs: 0, lostWarned: false, pocketSince: null },
+    hand: { present: false, gesture: null, lostMs: 0, lostWarned: false, lostScratched: false, pocketSince: null },
     bound: false,
     floor: STAGE1_FLOORS[0],
     doorStage: 0,
@@ -235,7 +238,7 @@ function enter(s: GameState, fx: Effect[]): void {
 // ---------- 시간 ----------
 
 type TimerKind =
-  | 'panel-close' | 'panel-press' | 'lost-warn' | 'lost-scare' | 'beat' | 'beat-miss' | 'question-timeout'
+  | 'panel-close' | 'panel-press' | 'lost-warn' | 'lost-scratch' | 'lost-scare' | 'beat' | 'beat-miss' | 'question-timeout'
   | 'hold-complete' | 'hold-drop' | 'hold-away-bang' | 'stage1-stall-warn' | 'stage1-stall-lose'
 
 /**
@@ -243,7 +246,7 @@ type TimerKind =
  * 움직이기 시작한 순간에는 버튼이 반응하지 않는다(§4.1). 박자 미응답이 손 소실 점프스케어보다 먼저(덜 가혹한 쪽, §2-6).
  */
 const TIMER_ORDER: readonly TimerKind[] = [
-  'panel-close', 'panel-press', 'beat-miss', 'lost-scare', 'lost-warn', 'beat', 'question-timeout', 'hold-drop', 'hold-away-bang', 'hold-complete',
+  'panel-close', 'panel-press', 'beat-miss', 'lost-scare', 'lost-scratch', 'lost-warn', 'beat', 'question-timeout', 'hold-drop', 'hold-away-bang', 'hold-complete',
   'stage1-stall-warn', 'stage1-stall-lose',
 ]
 
@@ -252,6 +255,7 @@ function timers(s: GameState): { kind: TimerKind; at: number }[] {
   const h = s.hand
   if (HAND_LOST_SCENES.includes(s.scene) && !h.present) {
     if (!h.lostWarned) out.push({ kind: 'lost-warn', at: s.t + HAND_LOST_WARN_S * S - h.lostMs })
+    if (!h.lostScratched) out.push({ kind: 'lost-scratch', at: s.t + HAND_LOST_SCRATCH_S * S - h.lostMs })
     out.push({ kind: 'lost-scare', at: s.t + HAND_LOST_SCARE_S * S - h.lostMs })
   }
   switch (s.scene) {
@@ -329,6 +333,10 @@ function fire(s: GameState, kind: TimerKind, fx: Effect[]): void {
     case 'lost-warn':
       s.hand.lostWarned = true
       fx.push({ type: 'hand-lost-warning', on: true })
+      break
+    case 'lost-scratch':
+      s.hand.lostScratched = true
+      fx.push({ type: 'hand-lost-scratch' })
       break
     case 'lost-scare':
       go(s, 'hand-lost-scare', fx)
@@ -431,6 +439,7 @@ function onHand(s: GameState, present: boolean, gesture: Gesture | null, exit: '
     if (h.lostWarned) fx.push({ type: 'hand-lost-warning', on: false })
     h.lostMs = 0
     h.lostWarned = false
+    h.lostScratched = false
     // §8: BIND_HIDE_S 뒤에 돌아오면 묶인 손. 그 전이면 묶이지 않는다. 묶음은 되돌리지 않는다
     if (h.pocketSince !== null && !s.bound && s.t - h.pocketSince >= BIND_HIDE_S * S) {
       s.bound = true

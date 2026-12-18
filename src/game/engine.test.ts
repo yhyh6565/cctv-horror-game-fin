@@ -210,6 +210,16 @@ describe('§12.1 손 소실', () => {
     expect(p.state.ending).toBe('end-jumpscare')
   })
 
+  it('§11.1 공격 ①·§12.1 손 소실 4초(5초 직전)에 손톱 긁기 신호, 복귀하면 다시 센다', () => {
+    const p = new Play().toStage1().show('paper').hide().wait(3999)
+    expect(p.effects.some((e) => e.type === 'hand-lost-scratch')).toBe(false)
+    p.wait(1)
+    expect(p.effects.at(-1)).toEqual({ type: 'hand-lost-scratch' })
+    p.show('paper').hide().wait(4 * S)
+    expect(p.effects.filter((e) => e.type === 'hand-lost-scratch')).toHaveLength(2)
+    expect(p.scene).toBe('stage1')
+  })
+
   it('§12.1 손 복귀 → 경고 해제, 타이머 초기화', () => {
     const p = new Play().toStage1().show('paper').hide().wait(4 * S).show('paper')
     expect(p.effects.at(-1)).toEqual({ type: 'hand-lost-warning', on: false })

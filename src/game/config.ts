@@ -7,6 +7,8 @@ export const GESTURE_DEBOUNCE_MS = 300
 export const HAND_LOST_WARN_S = 3.0
 /** 손 소실 점프스케어 — 경고 뒤 복구 창 2초 (§12.1) */
 export const HAND_LOST_SCARE_S = 5.0
+/** 손 소실 중 거울 속 손이 손톱으로 유리를 긁기 시작(5초 점프스케어 직전) (§11.1 공격 ①·§12.1) — (제안) §19-13 */
+export const HAND_LOST_SCRATCH_S = 4.0
 /** 2단계 박자 반응: 손이 감지된 시점부터 인식된 손 모양이 나와야 하는 시간 (§12.2) */
 export const DEAD_REACT_S = 1.5
 /** 2단계 박자 반응 절대 상한: 박자 신호 뒤 이 안에 손이 끝내 감지되지 않으면 미응답 (§12.2) */
@@ -47,6 +49,18 @@ export const HAND_TRACKING_HZ = 30
 export const CALIB_TRY_S = 4.0
 /** 캘리브레이션 중 손 놓침 안내 기준: 창 길이와 놓친 비율 (§12.4) — (제안) §19-11 */
 export const CALIB_LOST_WARN = { windowS: 1.0, ratio: 0.2 } as const
+
+// --- 귀신 손 모션 (§11.1). 화면이 쓴다 — (제안) §19-13 ---
+/** 거울 속 손이 따라 하는 기본 지연 */
+export const GHOST_FOLLOW_DELAY_S = 0.1
+/** 패 하나(1단계 패 + 2단계 패)마다 더 늦어지는 양 */
+export const GHOST_DELAY_PER_LOSS_S = 0.03
+/** 이보다 작은 손가락 각도 변화(도)는 따라 하지 않는다 */
+export const GHOST_TREMOR_IGNORE_DEG = 3
+/** 첫 패 뒤 약지가 늦게 따라오는 시간 */
+export const GHOST_RING_LAG_S = 0.25
+/** 유리 손자국이 사라지는 시간 */
+export const PALM_PRINT_FADE_S = 2.0
 
 /** 1단계 층: 시작 층과 판마다 오르는 층 (§6) — (제안) §19-11 */
 export const STAGE1_FLOORS = [1, 5, 9, 12] as const
