@@ -12,10 +12,13 @@ Last session: 2026-12-18 | Status: **active — 기획 확정, 만들기 대기*
 - Linear: 프로젝트 Paused → In Progress. 옛 YEO-597·599~606은 Canceled(대체 티켓 댓글). 새 부모 YEO-2700 + 서브 YEO-2701~2709, 전부 Backlog.
 
 ## What's next
-**연희가 "만들어"라고 하면 손 스파이크(YEO-2701)·거울 스파이크(YEO-2702)부터.** 순서는 Linear blockedBy에 있다. 손 제작 경로 후보와 라이선스 조사 결과는 PRD §11.
+손 스파이크(YEO-2701)는 PR #8(Draft)로 만들어 두었고 연희 판정을 기다린다(아래 `사람 몫`). 웹캠 손 모양 인식은 연희 녹화 2개로 쟀다. 엄지·검지 가위 판정을 '곧은 엄지'로 고친 뒤 12자세 모두 99~100%가 나왔다(`docs/research/hand-spike-2026-12-18/README.md` `연희 녹화 측정`). 캘리브레이션 제안은 연희 결정을 기다린다. "간다"면 `/gate` 뒤 머지, "멈춘다/고쳐"면 그 지시대로. 거울 스파이크는 YEO-2702. 순서는 Linear blockedBy에 있다.
 
 ## Open decisions
-- PRD §19 Open Questions 7개. 가장 먼저 걸리는 것: 귀신 손 제작 경로(제안: Humanoit Momentum → Tripo, MetaHuman은 Epic 원문 확인 전 사용 안 함, PRD §11), 손가락 묶기 조작 플레이테스트.
+- PRD §19 Open Questions. 귀신 손 경로는 Meta MHR lod0 직접으로 만들었다(코디네이터 승인, PRD §11). 남은 것: 손 통과 판정(§19-9), 손가락 묶기 조작 플레이테스트(§19-2).
+
+## 사람 몫
+- [mirror-vn] 손 스파이크 통과/중단 판정 (YEO-2701, PR #8). 볼 것: `docs/research/hand-spike-2026-12-18/README.md`의 캡처 표. 웹캠 확인: `npm run dev` 뒤 `/spike-hand.html?source=webcam`. 판단 기준: 핏기 없는 다듬어진 손으로 읽히는가, 보·바위·가위 반응과 대기 중 멈칫이 섬뜩한가. 남은 문제(엄지가 주먹에서 옆으로 남음, 핏줄·피부 결 없음)를 고칠지도 함께 정한다.
 
 ## Context for Claude
 - `docs/PRD.md`가 판정·장면 전환의 단일 출처. 문서에 없는 규칙은 만들지 않는다.
