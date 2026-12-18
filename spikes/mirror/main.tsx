@@ -6,9 +6,9 @@ import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'r
 import { createRoot } from 'react-dom/client'
 import { Canvas, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { PLAYER } from './dimensions'
+import { CORRIDOR_VIEW, FRONT_VIEW, PLAYER } from './dimensions'
 import { FOG_FAR, FOG_NEAR, CEILING_LIGHT, MIRROR_COPIES_DEFAULT, MIRROR_COPIES_MAX, type DoorStage } from './tuning'
-import { Elevator, LiveDriver, makeLive, setStage, type Live } from './Scene'
+import { Elevator, LiveDriver, VIEW, makeLive, setStage, type Live } from './Scene'
 import { Post } from './Post'
 import { measureCopies, type PerfRow, FpsMeter } from './perf'
 
@@ -23,14 +23,30 @@ const START = {
   flicker: flag('flicker', true),
   hud: flag('hud', true),
   msaa: num('msaa', 4),
-  /** top = 위에서 내려다본 배치 확인용 */
-  view: params.get('view') ?? 'player',
+  /** 오른쪽 거울 너머 칸 수. 문 쪽 정면(view=front)에서만 기본으로 켠다 */
+  right: num('right', params.get('view') === 'front' ? MIRROR_COPIES_DEFAULT : 0),
 }
 
 function CameraRig() {
   const { camera, scene } = useThree()
   useEffect(() => {
-    if (START.view === 'top') {
+    if (VIEW === 'front' || VIEW === 'corridor') {
+      // 기준 그림용 시점. front = 문 앞에서 뒷벽 쪽(양쪽 거울이 다 보임), corridor = 복도 끝에서 문 정면
+      const cam = camera as THREE.PerspectiveCamera
+      if (VIEW === 'front') {
+        cam.position.set(...FRONT_VIEW.eye)
+        cam.lookAt(...FRONT_VIEW.lookAt)
+        cam.fov = FRONT_VIEW.fovDeg
+      } else {
+        cam.position.set(...CORRIDOR_VIEW.eye)
+        cam.lookAt(...CORRIDOR_VIEW.lookAt)
+        cam.fov = CORRIDOR_VIEW.fovDeg
+        scene.fog = null
+      }
+      cam.updateProjectionMatrix()
+      return
+    }
+    if (VIEW === 'top') {
       // 실제 방 + 거울 속 3칸이 다 들어오는 높이. 안개는 끈다
       const cx = -1.6 * 1.5
       camera.position.set(cx, 16, 0.01)
@@ -151,7 +167,7 @@ function App() {
         <GlInfo onInfo={setGpu} />
         <ambientLight intensity={CEILING_LIGHT.ambient} />
         <LiveDriver live={live} />
-        <Elevator live={live} copies={copies} />
+        <Elevator live={live} copies={copies} rightCopies={START.right} />
         <Post on={post} msaa={START.msaa} />
         <FpsMeter target={fpsEl} />
       </Canvas>

@@ -4,7 +4,7 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { DOOR, MIRROR, PANEL, PLAYER, RAIL, ROOM } from './dimensions'
+import { CORRIDOR, DOOR, FLOOR_INDICATOR, MIRROR, PANEL, PLAYER, RAIL, ROOM } from './dimensions'
 import {
   CEILING_LIGHT,
   DOOR_MOVE_S,
@@ -19,8 +19,13 @@ import {
 } from './tuning'
 
 const { W, D, H } = ROOM
+const query = new URLSearchParams(location.search)
+/** 시점: player(기본) · top(배치 확인) · front(문 쪽에서 본 내부 정면) · corridor(복도에서 본 문 정면) */
+export const VIEW = query.get('view') ?? 'player'
 /** 위에서 내려다보는 배치 확인 화면에서는 천장 조명 판을 숨긴다 */
-const TOP_VIEW = new URLSearchParams(location.search).get('view') === 'top'
+const TOP_VIEW = VIEW === 'top'
+/** hand=0이면 손 자리표시를 숨긴다(기준 그림 참고용 캡처) */
+const SHOW_HAND = query.get('hand') !== '0'
 
 /** 장면 전체가 매 프레임 읽는 값. React 상태가 아니라 ref로 둬서 다시 그리기 없이 바뀐다. */
 export interface Live {
@@ -95,6 +100,17 @@ const mat = {
   steel: new THREE.MeshStandardMaterial({ color: '#b9b7b2', roughness: 0.3, metalness: 0.8 }),
   door: new THREE.MeshStandardMaterial({ color: '#a6a39d', roughness: 0.35, metalness: 0.6 }),
   panel: new THREE.MeshStandardMaterial({ color: '#2b2a28', roughness: 0.4 }),
+  /** 손잡이 아래 스테인리스 벽판 */
+  kick: new THREE.MeshStandardMaterial({ color: '#9d9b96', roughness: 0.32, metalness: 0.75 }),
+  /** 버튼의 붉은 불(블룸이 잡도록 1 넘게) */
+  button: new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff2a1a').multiplyScalar(2.2) }),
+  /** 층수 표시등 바탕과 붉은 숫자 자리 */
+  indicator: new THREE.MeshBasicMaterial({ color: '#050303' }),
+  indicatorGlow: new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff2010').multiplyScalar(1.6) }),
+  corridorWall: new THREE.MeshStandardMaterial({ color: '#77786f', roughness: 0.9 }),
+  corridorFloor: new THREE.MeshStandardMaterial({ color: '#4f4d48', roughness: 0.95 }),
+  unitDoor: new THREE.MeshStandardMaterial({ color: '#3d4a44', roughness: 0.6, metalness: 0.4 }),
+  tube: new THREE.MeshBasicMaterial({ color: new THREE.Color('#e8f4ec').multiplyScalar(1.4) }),
   void: new THREE.MeshBasicMaterial({ color: '#000000', side: THREE.BackSide }),
   black: new THREE.MeshBasicMaterial({ color: '#000000' }),
   shaftGlow: new THREE.MeshBasicMaterial({ color: new THREE.Color(RED.color).multiplyScalar(0.35) }),
@@ -140,7 +156,8 @@ function SideWall({ side }: { side: -1 | 1 }) {
   const f = 0.025 // 테 두께
   return (
     <group>
-      <Plane pos={[x, yMin / 2, 0]} size={[D, yMin]} normal={n} material={mat.wall} />
+      {/* 손잡이 아래는 스테인리스 벽판 (결정 2026-12-18) */}
+      <Plane pos={[x, yMin / 2, 0]} size={[D, yMin]} normal={n} material={mat.kick} />
       <Plane pos={[x, (yMax + H) / 2, 0]} size={[D, H - yMax]} normal={n} material={mat.wall} />
       <Plane pos={[x, midY, (-D / 2 + zMin) / 2]} size={[zMin + D / 2, hY]} normal={n} material={mat.wall} />
       <Plane pos={[x, midY, (zMax + D / 2) / 2]} size={[D / 2 - zMax, hY]} normal={n} material={mat.wall} />
@@ -204,11 +221,47 @@ function FrontWall({ mirror, live }: { mirror: boolean; live: Live }) {
       <mesh position={[0, DOOR.height + 0.02, z + 0.015]} material={mat.steel}>
         <boxGeometry args={[DOOR.width + 0.08, 0.04, 0.03]} />
       </mesh>
-      {/* 층 버튼 패널 (PRD §4.1 자리) */}
+      {/* 층 버튼판 (PRD §4.1 자리). 버튼에 붉은 불 */}
       <mesh position={[PANEL.x, PANEL.y, z + 0.01]} material={mat.panel}>
         <boxGeometry args={[PANEL.w, PANEL.h, 0.02]} />
       </mesh>
+      <PanelButtons x={PANEL.x} y={PANEL.y} z={z + 0.022} facing={1} />
+      {/* 문 위 층수 표시등 (13번에서 1930819F가 뜨는 곳) */}
+      <FloorIndicator z={z + 0.012} facing={1} />
       {mirror && <DoorVoid live={live} />}
+    </group>
+  )
+}
+
+/** 버튼판의 붉은 불 버튼들. facing 1 = +z를 봄(방 안), -1 = -z(복도) */
+function PanelButtons({ x, y, z, facing }: { x: number; y: number; z: number; facing: 1 | -1 }) {
+  const items = []
+  const gap = PANEL.h / (PANEL.rows + 1)
+  for (let r = 0; r < PANEL.rows; r++) {
+    for (let c = 0; c < PANEL.cols; c++) {
+      const bx = x + (c - (PANEL.cols - 1) / 2) * PANEL.w * 0.45
+      const by = y + PANEL.h / 2 - gap * (r + 1)
+      items.push(
+        <mesh key={`${r}-${c}`} position={[bx, by, z]} material={mat.button}>
+          <boxGeometry args={[PANEL.buttonSize, PANEL.buttonSize, 0.006 * facing]} />
+        </mesh>,
+      )
+    }
+  }
+  return <group>{items}</group>
+}
+
+/** 문 위 층수 표시등: 검은 바탕에 붉은 숫자 자리 */
+function FloorIndicator({ z, facing }: { z: number; facing: 1 | -1 }) {
+  const { y, w, h } = FLOOR_INDICATOR
+  return (
+    <group>
+      <mesh position={[0, y, z]} material={mat.indicator}>
+        <boxGeometry args={[w, h, 0.02]} />
+      </mesh>
+      <mesh position={[0, y, z + facing * 0.011]} rotation={[0, facing === 1 ? 0 : Math.PI, 0]} material={mat.indicatorGlow}>
+        <planeGeometry args={[w * 0.35, h * 0.55]} />
+      </mesh>
     </group>
   )
 }
@@ -376,7 +429,7 @@ export function Room({ mirror, live }: { mirror: boolean; live: Live }) {
         distance={CEILING_LIGHT.distance}
         decay={2}
       />
-      <HandBox mirror={mirror} live={live} />
+      {SHOW_HAND && <HandBox mirror={mirror} live={live} />}
     </group>
   )
 }
@@ -384,7 +437,14 @@ export function Room({ mirror, live }: { mirror: boolean; live: Live }) {
 /** 거울면 하나 = 어두운 반투명 판. 지날 때마다 빛이 곱해져 줄어든다 */
 function GlassLayer({ x, transmit }: { x: number; transmit: number }) {
   const m = useMemo(
-    () => new THREE.MeshBasicMaterial({ color: GLASS_TINT, transparent: true, opacity: 1 - transmit, depthWrite: false }),
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: GLASS_TINT,
+        transparent: true,
+        opacity: 1 - transmit,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
     [transmit],
   )
   const { zMin, zMax, yMin, yMax } = MIRROR
@@ -409,31 +469,93 @@ function EndCap({ x, facing }: { x: number; facing: 1 | -1 }) {
   )
 }
 
-/**
- * 실제 방 + 왼쪽 유리 너머 거울 속 방 copies칸.
- * 칸 k는 x = -k·W에 놓이고 홀수 칸은 x로 뒤집힌다(왼쪽 거울면을 k번 접은 것).
- * 마주 보는 오른쪽 거울은 플레이어 등 뒤라 화면에 안 보여서 막아 둔다.
- */
-export function Elevator({ live, copies }: { live: Live; copies: number }) {
-  const rooms = []
+/** 한쪽 거울 너머 칸들. dir -1 = 왼쪽(x−), +1 = 오른쪽(x+) */
+function MirrorSide({ live, copies, dir }: { live: Live; copies: number; dir: -1 | 1 }) {
+  const items = []
   for (let k = 1; k <= copies; k++) {
-    rooms.push(
-      <group key={k} position={[-k * W, 0, 0]} scale={[k % 2 === 1 ? -1 : 1, 1, 1]}>
+    items.push(
+      <group key={`r${k}`} position={[dir * k * W, 0, 0]} scale={[k % 2 === 1 ? -1 : 1, 1, 1]}>
         <Room mirror live={live} />
       </group>,
     )
-  }
-  const glass = []
-  for (let j = 0; j < copies; j++) {
-    glass.push(<GlassLayer key={j} x={-W / 2 - j * W} transmit={j === 0 ? GLASS_TRANSMIT_FIRST : GLASS_TRANSMIT} />)
+    const j = k - 1
+    items.push(
+      <GlassLayer key={`g${k}`} x={dir * (W / 2 + j * W)} transmit={j === 0 ? GLASS_TRANSMIT_FIRST : GLASS_TRANSMIT} />,
+    )
   }
   return (
     <group>
+      {items}
+      <EndCap x={dir * (W / 2 + copies * W)} facing={dir === -1 ? 1 : -1} />
+    </group>
+  )
+}
+
+/**
+ * 실제 방 + 양쪽 유리 너머 거울 속 방.
+ * 칸 k는 x = ∓k·W에 놓이고 홀수 칸은 x로 뒤집힌다(거울면을 k번 접은 것).
+ * 오른쪽 거울은 1인칭 시점에서 등 뒤라 기본은 0칸(막힘). 문 쪽에서 본 정면(view=front)에서만 쓴다.
+ */
+export function Elevator({ live, copies, rightCopies }: { live: Live; copies: number; rightCopies: number }) {
+  return (
+    <group>
       <Room mirror={false} live={live} />
-      {rooms}
-      {glass}
-      <EndCap x={-W / 2 - copies * W} facing={1} />
-      <EndCap x={W / 2} facing={-1} />
+      <MirrorSide live={live} copies={copies} dir={-1} />
+      <MirrorSide live={live} copies={rightCopies} dir={1} />
+      {VIEW === 'corridor' && <Corridor />}
+    </group>
+  )
+}
+
+/** 엘리베이터 밖 복도(기준 그림용 시점). 실제 방 앞벽의 바깥 면 + 그늘진 복도. 그레이박스 */
+function Corridor() {
+  const z0 = -D / 2 - 0.02
+  const { length: L, width: cw, height: ch, railHeight, unitDoorEvery } = CORRIDOR
+  const half = DOOR.width / 2
+  const side = W / 2 - half
+  const zMid = z0 - L / 2
+  const doors = []
+  for (let zz = z0 - 1.6; zz > z0 - L + 0.5; zz -= unitDoorEvery) {
+    doors.push(
+      <mesh key={zz} position={[-cw / 2 + 0.03, 1.0, zz]} material={mat.unitDoor}>
+        <boxGeometry args={[0.06, 2.0, 0.9]} />
+      </mesh>,
+    )
+  }
+  return (
+    <group>
+      {/* 앞벽 바깥 면(문 구멍) */}
+      <Plane pos={[-(half + side / 2), H / 2, z0]} size={[side, H]} normal="nz" material={mat.corridorWall} />
+      <Plane pos={[half + side / 2, H / 2, z0]} size={[side, H]} normal="nz" material={mat.corridorWall} />
+      <Plane pos={[0, (DOOR.height + ch) / 2, z0]} size={[DOOR.width, ch - DOOR.height]} normal="nz" material={mat.corridorWall} />
+      <mesh position={[0, DOOR.height + 0.03, z0 - 0.02]} material={mat.steel}>
+        <boxGeometry args={[DOOR.width + 0.12, 0.06, 0.04]} />
+      </mesh>
+      <FloorIndicator z={z0 - 0.012} facing={-1} />
+      {/* 호출 버튼 */}
+      <mesh position={[CORRIDOR.callButton[0], CORRIDOR.callButton[1], z0 - 0.01]} material={mat.panel}>
+        <boxGeometry args={[0.08, 0.14, 0.02]} />
+      </mesh>
+      <mesh position={[CORRIDOR.callButton[0], CORRIDOR.callButton[1], z0 - 0.022]} material={mat.button}>
+        <boxGeometry args={[0.03, 0.03, 0.006]} />
+      </mesh>
+      {/* 복도 바닥·천장·세대 쪽 벽·난간 */}
+      <Plane pos={[0, 0, zMid]} size={[cw, L]} normal="py" material={mat.corridorFloor} />
+      <Plane pos={[0, ch, zMid]} size={[cw, L]} normal="ny" material={mat.corridorWall} />
+      <Plane pos={[-cw / 2, ch / 2, zMid]} size={[L, ch]} normal="px" material={mat.corridorWall} />
+      <mesh position={[cw / 2 - 0.06, railHeight / 2, zMid]} material={mat.corridorWall}>
+        <boxGeometry args={[0.12, railHeight, L]} />
+      </mesh>
+      {doors}
+      {/* 형광등 두 개 */}
+      {[z0 - 1.2, z0 - 4.5].map((zz) => (
+        <group key={zz}>
+          <mesh position={[0, ch - 0.03, zz]} material={mat.tube}>
+            <boxGeometry args={[0.05, 0.03, 1.1]} />
+          </mesh>
+          <pointLight position={[0, ch - 0.15, zz]} color="#dfeee4" intensity={1.6} distance={4.5} decay={2} />
+        </group>
+      ))}
     </group>
   )
 }
