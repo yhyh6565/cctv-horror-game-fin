@@ -1,6 +1,7 @@
-// 안내 녹화 (YEO-2701 스파이크): 화면이 시키는 자세를 차례로 하면 구간마다 정답 라벨이 붙은 손 점 기록이 남는다.
+// 손 녹화 (YEO-2701 스파이크): R로 시작·끝, 녹화 중 Space(또는 '다음 자세' 버튼)로 안내 순서를 넘긴다.
+// 넘긴 순간부터 그 자세가 정답 라벨이 된다. 시간에 묶이지 않아 길이는 자유다.
 // 영상은 저장하지 않는다(얼굴이 찍힌다) — 점 21개·실제 3D 좌표·인식기 판정만.
-import { RECORD_HOLD_MS, RECORD_PREP_MS } from './config'
+import { RECORD_SETTLE_MS } from './config'
 import type { EngineGesture, HandFrame, HandStore } from './handInput'
 import type { Gesture, Handedness, Landmark, ScissorsKind } from './landmarks'
 
@@ -20,15 +21,16 @@ const POSES: { gesture: RecordStep['gesture']; scissors: ScissorsKind | null; sa
 ]
 const VIEWS = ['손바닥이 카메라 쪽', '손등이 카메라 쪽', '비스듬히 45°']
 
-/** 각도마다 네 모양을 돈다 — 이웃한 구간의 모양이 달라 확정이 매번 새로 일어난다 */
+/** 각도마다 네 모양을 돈다 — 이웃한 자세의 모양이 달라 확정이 매번 새로 일어난다 */
 export const RECORD_STEPS: RecordStep[] = VIEWS.flatMap((view) => POSES.map((p) => ({ ...p, view, say: `${p.say} · ${view}` })))
-export const RECORD_TOTAL_MS = RECORD_STEPS.length * (RECORD_PREP_MS + RECORD_HOLD_MS)
 
 export interface RecordedFrame {
+  /** 녹화 시작부터(ms) */
   t: number
-  /** 이 시점의 구간 번호(RECORD_STEPS), hold면 평가 대상 */
-  step: number
-  hold: boolean
+  /** 이때 안내 순서 번호(RECORD_STEPS). 첫 Space 전·마지막 뒤는 null = 평가 안 함 */
+  step: number | null
+  /** 이 자세로 넘긴 뒤 지난 시간(ms). RECORD_SETTLE_MS 전은 손을 바꾸는 중이라 평가에서 뺀다 */
+  sinceStepMs: number
   /** 손을 놓쳤으면 null */
   landmarks: Landmark[] | null
   world?: Landmark[]
@@ -38,49 +40,74 @@ export interface RecordedFrame {
 }
 
 export interface RecordedClip {
-  version: 2
+  version: 3
   engine: string
   aspect: number
   hz: number
   steps: RecordStep[]
-  prepMs: number
-  holdMs: number
+  settleMs: number
   frames: RecordedFrame[]
 }
 
-export interface RecordProgress { step: number; hold: boolean; leftMs: number }
+/** 인식 갱신마다 한 줄씩 받는다 */
+export class ClipRecorder {
+  private frames: RecordedFrame[] = []
+  private readonly start = performance.now()
+  private stepAt = 0
+  /** 지금 안내 순서. null이면 아직 시작 전(started=false) 또는 다 끝남(finished=true) */
+  step: number | null = null
+  finished = false
 
-/** 인식 갱신마다 한 줄씩 받는다. 끝나면 done에 기록을 넘긴다 */
-export function startGuidedRecording(
-  store: HandStore, meta: { engine: string; aspect: number; hz: number },
-  onProgress: (p: RecordProgress | null) => void, done: (clip: RecordedClip) => void,
-): () => void {
-  const frames: RecordedFrame[] = []
-  const start = performance.now()
-  const slot = RECORD_PREP_MS + RECORD_HOLD_MS
-  const at = (t: number) => {
-    const step = Math.min(RECORD_STEPS.length - 1, Math.floor(t / slot))
-    const inSlot = t - step * slot
-    return { step, hold: inSlot >= RECORD_PREP_MS, leftMs: inSlot >= RECORD_PREP_MS ? slot - inSlot : RECORD_PREP_MS - inSlot }
+  private readonly store: HandStore
+  private readonly meta: { engine: string; aspect: number; hz: number }
+
+  constructor(store: HandStore, meta: { engine: string; aspect: number; hz: number }) {
+    this.store = store
+    this.meta = meta
+    store.onPush = (f: HandFrame | null) => {
+      const t = this.elapsedMs
+      const base = { t, step: this.step, sinceStepMs: t - this.stepAt }
+      this.frames.push(f
+        ? { ...base, landmarks: f.landmarks, world: f.world, handedness: f.handedness, handScore: f.handScore, engine: f.engine }
+        : { ...base, landmarks: null, handedness: 'right' })
+    }
   }
-  store.onPush = (f: HandFrame | null) => {
-    const t = performance.now() - start
-    if (t >= RECORD_TOTAL_MS) return
-    const { step, hold } = at(t)
-    frames.push(f
-      ? { t, step, hold, landmarks: f.landmarks, world: f.world, handedness: f.handedness, handScore: f.handScore, engine: f.engine }
-      : { t, step, hold, landmarks: null, handedness: 'right' })
+
+  get elapsedMs() { return performance.now() - this.start }
+  get frameCount() { return this.frames.length }
+
+  /** 다음 자세로. 마지막 뒤에는 끝남(라벨 없음) */
+  next() {
+    if (this.finished) return
+    const s = this.step === null ? 0 : this.step + 1
+    this.stepAt = this.elapsedMs
+    if (s >= RECORD_STEPS.length) {
+      this.step = null
+      this.finished = true
+    } else {
+      this.step = s
+    }
   }
-  const id = window.setInterval(() => {
-    const t = performance.now() - start
-    if (t < RECORD_TOTAL_MS) return onProgress(at(t))
-    stop()
-    done({ version: 2, ...meta, steps: RECORD_STEPS, prepMs: RECORD_PREP_MS, holdMs: RECORD_HOLD_MS, frames })
-  }, 100)
-  function stop() {
-    window.clearInterval(id)
-    store.onPush = null
-    onProgress(null)
+
+  stop(): RecordedClip {
+    this.store.onPush = null
+    return { version: 3, ...this.meta, steps: RECORD_STEPS, settleMs: RECORD_SETTLE_MS, frames: this.frames }
   }
-  return stop
+}
+
+/** dev 서버에 저장(vite.config.ts handClipSaver). 실패하면 브라우저 내려받기로 대신한다 */
+export async function saveClip(clip: RecordedClip): Promise<{ where: string; ok: boolean }> {
+  const body = JSON.stringify(clip)
+  try {
+    const r = await fetch(`/__spike/hand-clip`, { method: 'POST', headers: { 'content-type': 'application/json' }, body })
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    const { absolute } = (await r.json()) as { path: string; absolute: string }
+    return { where: absolute, ok: true }
+  } catch (e) {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([body], { type: 'application/json' }))
+    a.download = `hand-clip-${Date.now()}.json`
+    a.click()
+    return { where: `dev 서버 저장 실패(${(e as Error).message}) — 브라우저 내려받기로 ${a.download}`, ok: false }
+  }
 }

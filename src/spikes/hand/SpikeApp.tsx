@@ -1,6 +1,7 @@
 // 손 스파이크 화면 (YEO-2701). 시험 코드 — 앱에 그대로 넣지 않는다.
 // 열기: npm run dev 뒤 /spike-hand.html  (웹캠: ?source=webcam)
-// 키: 1 보 · 2 바위 · 3 가위(검지+중지) · 4 가위(엄지+검지) · M 대기/판 · Space 가짜 손 멈춤 · R 웹캠 안내 녹화
+// 키: 1 보 · 2 바위 · 3 가위(검지+중지) · 4 가위(엄지+검지) · M 대기/판 · Space 가짜 손 멈춤
+// 녹화: R(또는 버튼) 시작·끝 → recordings/hand/에 저장. 녹화 중 Space(또는 버튼) = 다음 자세
 // 웹캠 인식기: 기본 구 MediaPipe Hands, ?engine=gesture면 공식 Gesture Recognizer(기본 손 모양도 같이 본다)
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
@@ -16,7 +17,7 @@ import { HologramHand } from './HologramHand'
 import { HandStore, handFlex, useHandInput, VIDEO_ASPECT, type Engine, type EngineGesture, type Source } from './handInput'
 import { basisFromPoints, handToWorld, type HandWorld } from './handSpace'
 import { LONG_FINGERS, type ClassifyDetail, type Gesture, type LongFinger, type ScissorsKind } from './landmarks'
-import { RECORD_STEPS, startGuidedRecording, type RecordedClip, type RecordProgress } from './recording'
+import { ClipRecorder, RECORD_STEPS, saveClip, type RecordedClip } from './recording'
 
 /** 렌더 루프가 프레임마다 쓰고 읽는 값 */
 export interface SharedPose {
@@ -199,7 +200,41 @@ export function SpikeApp() {
   const [action, setAction] = useState('-')
   const [raw, setRaw] = useState<Gesture>('none')
   const [debug, setDebug] = useState<Debug>({ detail: null, raw: 'none', rawScissors: null, candidate: 'none', heldMs: 0, lostPct: 0, onWorld: false })
-  const [rec, setRec] = useState<RecordProgress | null>(null)
+  const recorder = useRef<ClipRecorder | null>(null)
+  const [rec, setRec] = useState<{ elapsedMs: number; step: number | null; finished: boolean; frames: number } | null>(null)
+  const [saved, setSaved] = useState<{ where: string; ok: boolean } | 'saving' | null>(null)
+
+  const syncRec = useCallback(() => {
+    const r = recorder.current
+    setRec(r ? { elapsedMs: r.elapsedMs, step: r.step, finished: r.finished, frames: r.frameCount } : null)
+  }, [])
+
+  /** R·버튼: 녹화 시작, 한 번 더 누르면 끝내고 dev 서버에 저장 */
+  const toggleRecord = useCallback(async () => {
+    const r = recorder.current
+    if (!r) {
+      recorder.current = new ClipRecorder(store, { engine: source === 'webcam' ? engine : source, aspect: VIDEO_ASPECT, hz: HAND_TRACKING_HZ })
+      setSaved(null)
+      syncRec()
+      return
+    }
+    recorder.current = null
+    syncRec()
+    setSaved('saving')
+    setSaved(await saveClip(r.stop()))
+  }, [store, source, engine, syncRec])
+
+  /** Space·버튼(녹화 중): 안내 순서의 다음 자세 */
+  const nextStep = useCallback(() => {
+    recorder.current?.next()
+    syncRec()
+  }, [syncRec])
+
+  useEffect(() => {
+    if (!rec) return
+    const id = window.setInterval(syncRec, 200)
+    return () => window.clearInterval(id)
+  }, [rec, syncRec])
 
   // 판정 근거: 100ms마다 복사(렌더 루프와 따로)
   useEffect(() => {
@@ -233,22 +268,16 @@ export function SpikeApp() {
       if (e.key === '3') fake.set('scissors', now, 'index-middle')
       if (e.key === '4') fake.set('scissors', now, 'thumb-index')
       if (e.key === 'm' || e.key === 'M') setMode((m) => (m === 'idle' ? 'round' : 'idle'))
-      if (e.key === ' ') fake.moving = !fake.moving
-      if ((e.key === 'r' || e.key === 'R') && source === 'webcam' && !store.onPush) {
-        startGuidedRecording(store, { engine, aspect: VIDEO_ASPECT, hz: HAND_TRACKING_HZ }, setRec, (clip) => {
-          // 브라우저 기본 내려받기 폴더(보통 ~/Downloads)에 저장된다
-          const a = document.createElement('a')
-          const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')
-          a.href = URL.createObjectURL(new Blob([JSON.stringify(clip)], { type: 'application/json' }))
-          a.download = `hand-clip-${stamp}.json`
-          a.click()
-          setStatus(`녹화 저장됨: 내려받기 폴더의 ${a.download}`)
-        })
+      if (e.key === ' ') {
+        e.preventDefault()
+        if (recorder.current) nextStep()
+        else fake.moving = !fake.moving
       }
+      if ((e.key === 'r' || e.key === 'R') && !e.repeat) toggleRecord()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [fake, source, store, engine])
+  }, [fake, nextStep, toggleRecord])
 
   useEffect(() => {
     window.__spike = {
@@ -291,17 +320,49 @@ export function SpikeApp() {
             녹화 재생 <input type="file" accept="application/json" style={{ display: 'none' }} onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
           </label>
         </div>
+        <div style={{ marginTop: 6, display: 'flex', gap: 6 }}>
+          {/* 누른 버튼이 포커스를 가져가면 Space가 버튼을 또 누른다 → 포커스를 안 준다 */}
+          <button onMouseDown={(e) => e.preventDefault()} onClick={toggleRecord} style={{ fontSize: 15, padding: '4px 10px' }}>
+            {rec ? '■ 녹화 끝·저장 (R)' : '● 녹화 시작 (R)'}
+          </button>
+          {rec && <button onMouseDown={(e) => e.preventDefault()} onClick={nextStep} style={{ fontSize: 15, padding: '4px 10px' }}>다음 자세 (Space)</button>}
+        </div>
         <div style={{ opacity: 0.6, fontSize: 12 }}>가짜 손 키: 1 보 · 2 바위 · 3 가위 · 4 엄지 가위 · Space 멈춤</div>
-        <div style={{ opacity: 0.6, fontSize: 12 }}>웹캠에서 R = 안내 녹화 1분(화면이 시키는 자세를 따라 하면 내려받기 폴더에 저장)</div>
       </div>
       <DebugPanel d={debug} engine={engine} />
+      {(rec || saved) && (
+        <div style={{ position: 'absolute', left: 0, right: 0, top: 16, textAlign: 'center', pointerEvents: 'none' }}>
+          <div style={{ display: 'inline-block', background: 'rgba(0,0,0,0.75)', padding: '12px 28px', borderRadius: 8, maxWidth: 1100 }}>
+            {rec ? (
+              <>
+                <div style={{ fontSize: 30, fontWeight: 700, color: '#ff5f5f' }}>● 녹화 중 {Math.floor(rec.elapsedMs / 1000)}초</div>
+                <div style={{ fontSize: 14, opacity: 0.75 }}>끝내고 저장: R 또는 '녹화 끝·저장' · 기록 {rec.frames}프레임</div>
+              </>
+            ) : saved === 'saving' ? (
+              <div style={{ fontSize: 26, fontWeight: 700 }}>저장 중…</div>
+            ) : saved && (
+              <>
+                <div style={{ fontSize: 26, fontWeight: 700, color: saved.ok ? '#7dff9a' : '#ffb347' }}>{saved.ok ? '저장됨' : '저장 문제'}</div>
+                <div style={{ fontSize: 16, wordBreak: 'break-all' }}>{saved.where}</div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
       {rec && (
-        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 48, textAlign: 'center', pointerEvents: 'none' }}>
-          <div style={{ display: 'inline-block', background: 'rgba(0,0,0,0.7)', padding: '14px 28px', borderRadius: 8 }}>
-            <div style={{ fontSize: 14, opacity: 0.75 }}>녹화 {rec.step + 1}/{RECORD_STEPS.length} · {rec.hold ? '그대로 유지' : '다음 자세 준비'} {Math.ceil(rec.leftMs / 1000)}초</div>
-            <div style={{ fontSize: 30, fontWeight: 700, color: rec.hold ? GESTURE_COLOR[RECORD_STEPS[rec.step].gesture] : '#cfd8dc' }}>
-              {RECORD_STEPS[rec.step].say}
-            </div>
+        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 40, textAlign: 'center', pointerEvents: 'none' }}>
+          <div style={{ display: 'inline-block', background: 'rgba(0,0,0,0.75)', padding: '14px 28px', borderRadius: 8 }}>
+            {rec.step === null ? (
+              <div style={{ fontSize: 26, fontWeight: 700 }}>
+                {rec.finished ? '다 했어요 — R로 끝내고 저장' : `Space를 누르고 첫 자세: ${RECORD_STEPS[0].say}`}
+              </div>
+            ) : (
+              <>
+                <div style={{ fontSize: 14, opacity: 0.75 }}>자세 {rec.step + 1}/{RECORD_STEPS.length} · 몇 초 유지한 뒤 Space로 다음</div>
+                <div style={{ fontSize: 32, fontWeight: 700, color: GESTURE_COLOR[RECORD_STEPS[rec.step].gesture] }}>{RECORD_STEPS[rec.step].say}</div>
+                <div style={{ fontSize: 14, opacity: 0.6 }}>다음: {RECORD_STEPS[rec.step + 1]?.say ?? '끝'}</div>
+              </>
+            )}
           </div>
         </div>
       )}

@@ -32,11 +32,11 @@ export interface StepScore {
   view: string
   frames: number
   lost: number
-  /** 유지 구간 프레임 중 정답 비율(놓친 프레임은 오답) */
+  /** 평가 프레임(자세를 넘기고 settleMs 뒤) 중 정답 비율(놓친 프레임은 오답) */
   frameRate: number
-  /** 유지 구간 프레임 중 300ms 확정 값이 정답인 비율 */
+  /** 평가 프레임 중 300ms 확정 값이 정답인 비율 */
   committedRate: number
-  /** 유지 구간 시작부터 정답이 확정될 때까지(ms). 확정 못 하면 null */
+  /** 그 자세로 넘긴 순간부터 정답이 확정될 때까지(ms, 손 바꾸는 시간 포함). 확정 못 하면 null */
   commitMs: number | null
 }
 
@@ -52,17 +52,16 @@ export function evaluate(clip: RecordedClip, method: Method): StepScore[] {
   for (const f of clip.frames) {
     const v = method(f, clip)
     deb.push(v?.gesture ?? 'none', v?.scissors ?? null, f.t)
-    if (!f.hold) continue
+    if (f.step === null) continue
     const step = clip.steps[f.step]
     const row = rows[f.step]
+    const committedOk = hit({ gesture: deb.committed, scissors: deb.committedScissors }, step)
+    if (committedOk && row.commitMs === null) row.commitMs = f.sinceStepMs
+    if (f.sinceStepMs < clip.settleMs) continue
     row.frames++
     if (!v) row.lost++
     if (hit(v, step)) row.frameRate++
-    const committedOk = hit({ gesture: deb.committed, scissors: deb.committedScissors }, step)
-    if (committedOk) {
-      committedHits[f.step]++
-      if (row.commitMs === null) row.commitMs = Math.max(0, f.t - (f.step * (clip.prepMs + clip.holdMs) + clip.prepMs))
-    }
+    if (committedOk) committedHits[f.step]++
   }
   rows.forEach((r, i) => {
     r.frameRate = r.frames ? r.frameRate / r.frames : 0
@@ -97,7 +96,7 @@ export function report(clip: RecordedClip): string {
       lines.push(`| ${label} | ${pct(o.frameHits / (o.frames || 1))} | ${pct(o.committedHits / (o.frames || 1))} | ${o.lost}/${o.frames} |`)
     }
     lines.push('', '| 구간 | 프레임 | 확정 | 확정까지 |', '|---|---|---|---|')
-    for (const r of rows) {
+    for (const r of rows.filter((x) => x.frames > 0)) {
       lines.push(`| ${r.label} · ${r.view} | ${pct(r.frameRate)} | ${pct(r.committedRate)} | ${r.commitMs === null ? '못 함' : `${Math.round(r.commitMs)}ms`} |`)
     }
     lines.push('')

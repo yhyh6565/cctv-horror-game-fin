@@ -28,3 +28,6 @@ dist-ssr
 *.sln
 *.sw?
 .vercel
+
+# 손 스파이크 녹화(연희 로컬, YEO-2701)
+recordings/

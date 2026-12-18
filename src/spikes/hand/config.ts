@@ -64,11 +64,9 @@ export const GESTURE_RECOGNIZER_MODEL_URL =
 export const MIN_DETECTION_CONFIDENCE = 0.7
 export const MIN_TRACKING_CONFIDENCE = 0.5
 
-// --- 안내 녹화(R) ---
-/** 다음 자세를 보여 주고 손을 바꿀 시간 — 평가에서 뺀다 */
-export const RECORD_PREP_MS = 2000
-/** 자세를 유지하는 시간 — 이 구간만 평가한다 */
-export const RECORD_HOLD_MS = 3000
+// --- 녹화(R로 시작·끝, Space로 다음 자세) ---
+/** 다음 자세로 넘긴 뒤 손을 바꾸는 시간 — 평가에서 뺀다 */
+export const RECORD_SETTLE_MS = 700
 
 // --- 귀신 손 연출(PRD §5) ---
 /** 바위: 귀신 손이 혼자 펴지는 시간 */
