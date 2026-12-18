@@ -1,9 +1,9 @@
 // 귀신 손 — 유리 너머에서 내 손을 거울처럼 따라간다. 손가락은 GhostController가 정한 관절 각도로 움직인다.
-import { useGLTF } from '@react-three/drei'
+import { useGLTF, useTexture } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import * as THREE from 'three'
-import { ANGLE_SMOOTHING, FIST_DEG, THUMB_FIST_FRAMES } from './config'
+import { ANGLE_SMOOTHING, FIST_DEG, GHOST_LOOK, THUMB_FIST_FRAMES } from './config'
 import { makeCutMaterial, makeSkinMaterial, type Knuckle } from './ghostSkin'
 import { FINGERS, type Finger } from './landmarks'
 import { MIRROR } from './handSpace'
@@ -48,6 +48,12 @@ const THUMB_REST_NAIL = new THREE.Vector3(0.718, -0.435, -0.544)
 
 export function GhostHand({ pose, onPalmLen }: { pose: RefObject<SharedPose>; onPalmLen: (m: number) => void }) {
   const { scene } = useGLTF(GHOST_URL)
+  // 피부 결(데이터 텍스처, 색 공간 없음). 쉬는 자세 좌표로 세 방향 투영하므로 반복 타일로 둔다
+  const detail = useTexture(GHOST_LOOK.detailUrl, (t) => {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping
+    t.colorSpace = THREE.NoColorSpace
+    t.anisotropy = 4
+  })
 
   const joints = useMemo(() => {
     scene.updateMatrixWorld(true)
@@ -89,7 +95,7 @@ export function GhostHand({ pose, onPalmLen }: { pose: RefObject<SharedPose>; on
       if (!m.isSkinnedMesh) return
       m.frustumCulled = false
       const old = m.material as THREE.Material
-      if (old.name === 'ghost_skin') m.material = makeSkinMaterial(knuckles)
+      if (old.name === 'ghost_skin') m.material = makeSkinMaterial(knuckles, detail)
       if (old.name === 'ghost_cut') {
         m.geometry.computeBoundingSphere()
         const { center, radius } = m.geometry.boundingSphere!
@@ -97,7 +103,7 @@ export function GhostHand({ pose, onPalmLen }: { pose: RefObject<SharedPose>; on
       }
       if (m.material !== old) old.dispose()
     })
-  }, [scene, onPalmLen])
+  }, [scene, onPalmLen, detail])
 
   const q = useMemo(() => new THREE.Quaternion(), [])
   const root = useRef<THREE.Group>(null)
@@ -139,3 +145,4 @@ export function GhostHand({ pose, onPalmLen }: { pose: RefObject<SharedPose>; on
 }
 
 useGLTF.preload(GHOST_URL)
+useTexture.preload(GHOST_LOOK.detailUrl)
