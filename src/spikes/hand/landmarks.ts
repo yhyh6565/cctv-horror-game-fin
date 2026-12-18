@@ -1,5 +1,5 @@
 // 웹캠 손 점 21개 → 손 모양·관절 각도 (YEO-2701 스파이크)
-import { FLEX_BASELINE_DEG, FLEX_MAX_DEG } from './config'
+import { EXTENDED_SUM_DEG, FLEX_BASELINE_DEG, FLEX_MAX_DEG, THUMB_OUT_RATIO } from './config'
 
 /** MediaPipe 정규 좌표: x·y는 0~1(영상 기준, y 아래로), z는 손목 기준 깊이(작을수록 카메라 쪽, x와 같은 척도) */
 export type Landmark = { x: number; y: number; z: number }
@@ -60,25 +60,46 @@ export function flexAngles(lms: Landmark[], aspect: number): FlexAngles {
   return out
 }
 
-/** 손가락이 펴졌나: 둘째·셋째 마디 굽힘 합이 작다(손 방향과 무관) */
-function extended(a: FlexAngles, f: Exclude<Finger, 'thumb'>) {
-  return a[f][0] + a[f][1] + a[f][2] < 75
+export type LongFinger = Exclude<Finger, 'thumb'>
+export const LONG_FINGERS: LongFinger[] = ['index', 'middle', 'ring', 'pinky']
+
+/** 판정 근거(디버그 표시·녹화 평가용) */
+export interface ClassifyDetail {
+  gesture: Gesture
+  scissors: ScissorsKind | null
+  /** 손가락별 세 마디 굽힘 합(도). EXTENDED_SUM_DEG보다 작으면 펴짐 */
+  sums: Record<LongFinger, number>
+  extended: Record<LongFinger, boolean>
+  /** 엄지 끝↔검지 뿌리 / 손목↔중지 뿌리. THUMB_OUT_RATIO보다 크면 엄지 벌림 */
+  thumbRatio: number
 }
 
-export function classify(lms: Landmark[], aspect: number): { gesture: Gesture; scissors: ScissorsKind | null } {
+/** 손가락이 펴졌나: 세 마디 굽힘 합이 작다(손 방향과 무관) */
+export function classifyDetail(lms: Landmark[], aspect: number): ClassifyDetail {
   const a = flexAngles(lms, aspect)
   const p = lms.map((l) => toMetric(l, aspect))
   const palm = len(sub(p[9], p[0])) || 1
-  const thumbOut = len(sub(p[4], p[5])) / palm > 0.6
-  const i = extended(a, 'index')
-  const m = extended(a, 'middle')
-  const r = extended(a, 'ring')
-  const k = extended(a, 'pinky')
-  if (i && m && r && k) return { gesture: 'paper', scissors: null }
-  if (!i && !m && !r && !k) return { gesture: 'rock', scissors: null }
-  if (i && m && !r && !k) return { gesture: 'scissors', scissors: 'index-middle' }
-  if (i && !m && !r && !k && thumbOut) return { gesture: 'scissors', scissors: 'thumb-index' }
-  return { gesture: 'none', scissors: null }
+  const thumbRatio = len(sub(p[4], p[5])) / palm
+  const sums = {} as Record<LongFinger, number>
+  const extended = {} as Record<LongFinger, boolean>
+  for (const f of LONG_FINGERS) {
+    sums[f] = a[f][0] + a[f][1] + a[f][2]
+    extended[f] = sums[f] < EXTENDED_SUM_DEG
+  }
+  const { index: i, middle: m, ring: r, pinky: k } = extended
+  const thumbOut = thumbRatio > THUMB_OUT_RATIO
+  let gesture: Gesture = 'none'
+  let scissors: ScissorsKind | null = null
+  if (i && m && r && k) gesture = 'paper'
+  else if (!i && !m && !r && !k) gesture = 'rock'
+  else if (i && m && !r && !k) [gesture, scissors] = ['scissors', 'index-middle']
+  else if (i && !m && !r && !k && thumbOut) [gesture, scissors] = ['scissors', 'thumb-index']
+  return { gesture, scissors, sums, extended, thumbRatio }
+}
+
+export function classify(lms: Landmark[], aspect: number): { gesture: Gesture; scissors: ScissorsKind | null } {
+  const { gesture, scissors } = classifyDetail(lms, aspect)
+  return { gesture, scissors }
 }
 
 /** 손목→중지 뿌리 길이(영상 높이 기준, 2D) — 깊이 어림에 쓴다 */

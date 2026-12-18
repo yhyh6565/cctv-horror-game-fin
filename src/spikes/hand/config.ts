@@ -39,6 +39,37 @@ export const ANGLE_SMOOTHING = 0.5
 export const FLEX_BASELINE_DEG = 8
 export const FLEX_MAX_DEG = 110
 
+// --- 손 모양 판정 ---
+/**
+ * 굽힘 각을 인식기의 실제 3D 좌표(미터)로 잰다. 영상 좌표의 깊이(z)는 눌려 나와서,
+ * 카메라 쪽으로 접힌 검지가 '펴짐'으로 읽혀 주먹이 빠졌다(합성 손 점검, docs/research/hand-spike-2026-12-18).
+ * 실제 3D 좌표가 없는 입력(가짜 손)은 영상 좌표로 잰다.
+ */
+export const CLASSIFY_ON_WORLD = true
+/** 손가락 펴짐: 세 마디 굽힘 합(도)이 이보다 작다 */
+export const EXTENDED_SUM_DEG = 75
+/** 엄지 벌림: 엄지 끝↔검지 뿌리 길이가 손목↔중지 뿌리 길이의 이 배보다 길다 */
+export const THUMB_OUT_RATIO = 0.6
+
+// --- 웹캠 인식기 ---
+/**
+ * 기본 'hands' = 구 @mediapipe/hands(점 21개). 합성 손 점검에서 손등 쪽 주먹도 잡았다.
+ * 'gesture' = MediaPipe 공식 Gesture Recognizer(점 21개 + 기본 손 모양 Closed_Fist·Open_Palm·Victory 등). ?engine=gesture로 고른다.
+ * tasks-vision은 drei가 이미 0.10.17로 받는다 — 같은 판을 쓴다.
+ */
+export const TASKS_VISION_WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.17/wasm'
+export const GESTURE_RECOGNIZER_MODEL_URL =
+  'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task'
+/** 두 인식기 같은 문턱(구 Hands 값 그대로) */
+export const MIN_DETECTION_CONFIDENCE = 0.7
+export const MIN_TRACKING_CONFIDENCE = 0.5
+
+// --- 안내 녹화(R) ---
+/** 다음 자세를 보여 주고 손을 바꿀 시간 — 평가에서 뺀다 */
+export const RECORD_PREP_MS = 2000
+/** 자세를 유지하는 시간 — 이 구간만 평가한다 */
+export const RECORD_HOLD_MS = 3000
+
 // --- 귀신 손 연출(PRD §5) ---
 /** 바위: 귀신 손이 혼자 펴지는 시간 */
 export const GHOST_OPEN_MS = 380

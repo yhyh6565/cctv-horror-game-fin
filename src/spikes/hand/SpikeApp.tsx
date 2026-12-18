@@ -1,17 +1,22 @@
 // 손 스파이크 화면 (YEO-2701). 시험 코드 — 앱에 그대로 넣지 않는다.
 // 열기: npm run dev 뒤 /spike-hand.html  (웹캠: ?source=webcam)
-// 키: 1 보 · 2 바위 · 3 가위(검지+중지) · 4 가위(엄지+검지) · M 대기/판 · Space 가짜 손 멈춤 · R 웹캠 10초 녹화
+// 키: 1 보 · 2 바위 · 3 가위(검지+중지) · 4 가위(엄지+검지) · M 대기/판 · Space 가짜 손 멈춤 · R 웹캠 안내 녹화
+// 웹캠 인식기: 기본 구 MediaPipe Hands, ?engine=gesture면 공식 Gesture Recognizer(기본 손 모양도 같이 본다)
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import * as THREE from 'three'
-import { CAMERA_FOV_DEG, CAMERA_Z, DEFAULT_PALM_LEN_M, DEPTH_SMOOTHING, GESTURE_COLOR, GLASS_Z, POSITION_SMOOTHING } from './config'
+import {
+  CAMERA_FOV_DEG, CAMERA_Z, DEFAULT_PALM_LEN_M, DEPTH_SMOOTHING, EXTENDED_SUM_DEG, GESTURE_COLOR, GESTURE_DEBOUNCE_MS, GLASS_Z,
+  HAND_TRACKING_HZ, POSITION_SMOOTHING, THUMB_OUT_RATIO,
+} from './config'
 import { FakeHand } from './fakeHand'
 import { GhostController, type GhostOutput, type Mode } from './ghostRule'
 import { GhostHand } from './GhostHand'
 import { HologramHand } from './HologramHand'
-import { HandStore, startRecording, useHandInput, VIDEO_ASPECT, type RecordedClip, type Source } from './handInput'
+import { HandStore, handFlex, useHandInput, VIDEO_ASPECT, type Engine, type EngineGesture, type Source } from './handInput'
 import { basisFromPoints, handToWorld, type HandWorld } from './handSpace'
-import { flexAngles, type Gesture, type ScissorsKind } from './landmarks'
+import { LONG_FINGERS, type ClassifyDetail, type Gesture, type LongFinger, type ScissorsKind } from './landmarks'
+import { RECORD_STEPS, startGuidedRecording, type RecordedClip, type RecordProgress } from './recording'
 
 /** 렌더 루프가 프레임마다 쓰고 읽는 값 */
 export interface SharedPose {
@@ -24,6 +29,7 @@ export interface SharedPose {
 
 const params = new URLSearchParams(location.search)
 const LABEL: Record<Gesture, string> = { paper: '보', rock: '바위', scissors: '가위', none: '—' }
+const FINGER_LABEL: Record<LongFinger, string> = { index: '검지', middle: '중지', ring: '약지', pinky: '새끼' }
 const ACTION_LABEL = { mirror: '따라 함', open: '혼자 폄', 'scissors-fail': '펴다 말려 주먹', hesitate: '멈칫' }
 
 interface Stats { fps: number; trackHz: number; dpr: number; width: number; height: number }
@@ -74,7 +80,7 @@ function Scene({ store, mode, pose: poseRef, onTick, onLabel }: {
       pose.raw = store.raw
       pose.ghost = ctrl.update(
         performance.now(), mode, store.committed, store.raw, store.committedScissors ?? store.rawScissors,
-        flexAngles(f.landmarks, VIDEO_ASPECT),
+        handFlex(f),
       )
     }
     // 화면 글자: 귀신 손 동작·내 손 모양이 바뀔 때만 React에 알린다
@@ -125,6 +131,53 @@ function Scene({ store, mode, pose: poseRef, onTick, onLabel }: {
   )
 }
 
+/** 판정 근거 한 장(디버그 표시). 100ms마다 HandStore에서 복사한다 */
+interface Debug {
+  detail: ClassifyDetail | null
+  raw: Gesture
+  rawScissors: ScissorsKind | null
+  candidate: Gesture
+  heldMs: number
+  handScore?: number
+  engine?: EngineGesture | null
+  lostPct: number
+  onWorld: boolean
+}
+
+const SUM_BAR_MAX = 240
+
+function DebugPanel({ d, engine }: { d: Debug; engine: Engine }) {
+  const kind = d.rawScissors === 'thumb-index' ? '(엄지·검지)' : d.rawScissors === 'index-middle' ? '(검지·중지)' : ''
+  return (
+    <div style={{ position: 'absolute', top: 16, right: 16, width: 300, fontSize: 13, lineHeight: 1.6, background: 'rgba(0,0,0,0.6)', padding: '10px 14px', borderRadius: 6 }}>
+      <div style={{ fontWeight: 600, marginBottom: 4 }}>판정 근거</div>
+      <div>규칙 판정: <b style={{ color: GESTURE_COLOR[d.raw] }}>{LABEL[d.raw]}{kind}</b></div>
+      <div>후보: <b>{LABEL[d.candidate]}</b> {Math.min(d.heldMs, 9999).toFixed(0)}ms / 확정 {GESTURE_DEBOUNCE_MS}ms</div>
+      <div style={{ marginTop: 6, opacity: 0.8 }}>손가락 굽힘 합(도, {d.onWorld ? '실제 3D 좌표' : '영상 좌표'}) · 선 = 펴짐 기준 {EXTENDED_SUM_DEG}</div>
+      {LONG_FINGERS.map((f) => {
+        const v = d.detail?.sums[f] ?? 0
+        const ext = d.detail?.extended[f]
+        return (
+          <div key={f} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ width: 30 }}>{FINGER_LABEL[f]}</span>
+            <span style={{ position: 'relative', flex: 1, height: 8, background: '#1d2428' }}>
+              <span style={{ position: 'absolute', inset: 0, width: `${Math.min(100, (v / SUM_BAR_MAX) * 100)}%`, background: ext ? GESTURE_COLOR.paper : GESTURE_COLOR.rock }} />
+              <span style={{ position: 'absolute', top: -2, bottom: -2, left: `${(EXTENDED_SUM_DEG / SUM_BAR_MAX) * 100}%`, width: 2, background: '#fff' }} />
+            </span>
+            <span style={{ width: 34, textAlign: 'right' }}>{d.detail ? v.toFixed(0) : '—'}</span>
+            <span style={{ width: 30 }}>{d.detail ? (ext ? '펴짐' : '굽힘') : ''}</span>
+          </div>
+        )
+      })}
+      <div>엄지 벌림: {d.detail ? d.detail.thumbRatio.toFixed(2) : '—'} (기준 {THUMB_OUT_RATIO})</div>
+      <div style={{ marginTop: 6 }}>
+        Gesture Recognizer: <b>{engine !== 'gesture' ? '꺼짐' : d.engine ? `${d.engine.name} ${(d.engine.score * 100).toFixed(0)}%` : '—'}</b>
+      </div>
+      <div>손 신뢰도: {d.handScore === undefined ? '—' : `${(d.handScore * 100).toFixed(0)}%`} · 최근 1초 놓침 {d.lostPct.toFixed(0)}%</div>
+    </div>
+  )
+}
+
 export function SpikeApp() {
   const store = useMemo(() => new HandStore(), [])
   const fake = useMemo(() => {
@@ -137,6 +190,7 @@ export function SpikeApp() {
   const pose = useRef<SharedPose>({ holo: null, ghost: null, raw: 'none', palmLen: DEFAULT_PALM_LEN_M })
   const videoRef = useRef<HTMLVideoElement>(null)
   const [source, setSource] = useState<Source>((params.get('source') as Source) || 'fake')
+  const engine: Engine = params.get('engine') === 'gesture' ? 'gesture' : 'hands'
   const [mode, setMode] = useState<Mode>((params.get('mode') as Mode) || 'round')
   const [replay, setReplay] = useState<RecordedClip | null>(null)
   const [status, setStatus] = useState('')
@@ -144,9 +198,29 @@ export function SpikeApp() {
   const [stats, setStats] = useState<Stats>({ fps: 0, trackHz: 0, dpr: 0, width: 0, height: 0 })
   const [action, setAction] = useState('-')
   const [raw, setRaw] = useState<Gesture>('none')
+  const [debug, setDebug] = useState<Debug>({ detail: null, raw: 'none', rawScissors: null, candidate: 'none', heldMs: 0, lostPct: 0, onWorld: false })
+  const [rec, setRec] = useState<RecordProgress | null>(null)
+
+  // 판정 근거: 100ms마다 복사(렌더 루프와 따로)
+  useEffect(() => {
+    const window1s: { u: number; l: number }[] = []
+    const id = window.setInterval(() => {
+      window1s.push({ u: store.updates, l: store.lost })
+      if (window1s.length > 10) window1s.shift()
+      const a = window1s[0]
+      const du = store.updates - a.u
+      const f = store.frame
+      setDebug({
+        detail: store.detail, raw: store.raw, rawScissors: store.rawScissors,
+        candidate: store.debounce.candidate, heldMs: performance.now() - store.debounce.candidateSince,
+        handScore: f?.handScore, engine: f?.engine, lostPct: du ? ((store.lost - a.l) / du) * 100 : 0, onWorld: store.judgedOnWorld,
+      })
+    }, 100)
+    return () => window.clearInterval(id)
+  }, [store])
 
   useHandInput({
-    source, store, fake, replay, videoRef,
+    source, engine, store, fake, replay, videoRef,
     onCommit: (g) => setCommitted(g),
     onStatus: setStatus,
   })
@@ -160,20 +234,21 @@ export function SpikeApp() {
       if (e.key === '4') fake.set('scissors', now, 'thumb-index')
       if (e.key === 'm' || e.key === 'M') setMode((m) => (m === 'idle' ? 'round' : 'idle'))
       if (e.key === ' ') fake.moving = !fake.moving
-      if ((e.key === 'r' || e.key === 'R') && source === 'webcam') {
-        setStatus('녹화 중 10초')
-        startRecording(store, 10, (clip) => {
+      if ((e.key === 'r' || e.key === 'R') && source === 'webcam' && !store.onPush) {
+        startGuidedRecording(store, { engine, aspect: VIDEO_ASPECT, hz: HAND_TRACKING_HZ }, setRec, (clip) => {
+          // 브라우저 기본 내려받기 폴더(보통 ~/Downloads)에 저장된다
           const a = document.createElement('a')
+          const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')
           a.href = URL.createObjectURL(new Blob([JSON.stringify(clip)], { type: 'application/json' }))
-          a.download = `hand-clip-${Date.now()}.json`
+          a.download = `hand-clip-${stamp}.json`
           a.click()
-          setStatus('녹화 저장됨')
+          setStatus(`녹화 저장됨: 내려받기 폴더의 ${a.download}`)
         })
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [fake, source, store])
+  }, [fake, source, store, engine])
 
   useEffect(() => {
     window.__spike = {
@@ -216,8 +291,20 @@ export function SpikeApp() {
             녹화 재생 <input type="file" accept="application/json" style={{ display: 'none' }} onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
           </label>
         </div>
-        <div style={{ opacity: 0.6, fontSize: 12 }}>가짜 손 키: 1 보 · 2 바위 · 3 가위 · 4 엄지 가위 · Space 멈춤 · 웹캠에서 R = 10초 녹화</div>
+        <div style={{ opacity: 0.6, fontSize: 12 }}>가짜 손 키: 1 보 · 2 바위 · 3 가위 · 4 엄지 가위 · Space 멈춤</div>
+        <div style={{ opacity: 0.6, fontSize: 12 }}>웹캠에서 R = 안내 녹화 1분(화면이 시키는 자세를 따라 하면 내려받기 폴더에 저장)</div>
       </div>
+      <DebugPanel d={debug} engine={engine} />
+      {rec && (
+        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 48, textAlign: 'center', pointerEvents: 'none' }}>
+          <div style={{ display: 'inline-block', background: 'rgba(0,0,0,0.7)', padding: '14px 28px', borderRadius: 8 }}>
+            <div style={{ fontSize: 14, opacity: 0.75 }}>녹화 {rec.step + 1}/{RECORD_STEPS.length} · {rec.hold ? '그대로 유지' : '다음 자세 준비'} {Math.ceil(rec.leftMs / 1000)}초</div>
+            <div style={{ fontSize: 30, fontWeight: 700, color: rec.hold ? GESTURE_COLOR[RECORD_STEPS[rec.step].gesture] : '#cfd8dc' }}>
+              {RECORD_STEPS[rec.step].say}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

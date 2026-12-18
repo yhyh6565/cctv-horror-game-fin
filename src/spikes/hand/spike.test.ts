@@ -1,9 +1,11 @@
 // 손 스파이크: 가짜 손 분류와 귀신 손 규칙(PRD §5)
 import { describe, expect, it } from 'vitest'
-import { FIST_DEG, GHOST_SCISSORS_CURL_MS, GHOST_SCISSORS_TREMBLE_MS } from './config'
+import { FIST_DEG, GHOST_SCISSORS_CURL_MS, GHOST_SCISSORS_TREMBLE_MS, RECORD_HOLD_MS, RECORD_PREP_MS } from './config'
+import { evaluate, METHODS } from './evalClip'
 import { curlFor, poseRightHand, project } from './fakeHand'
 import { GhostController } from './ghostRule'
 import { classify, flexAngles, type Gesture, type ScissorsKind } from './landmarks'
+import { RECORD_STEPS, type RecordedClip, type RecordedFrame } from './recording'
 
 const ASPECT = 640 / 480
 const fakeLms = (g: Gesture, kind?: ScissorsKind, roll = 0) =>
@@ -74,5 +76,23 @@ describe('귀신 손 규칙 (PRD §5)', () => {
     expect(s.action).toBe('scissors-fail')
     expect(Math.abs(t.tremble.thumb[1]) + Math.abs(t.tremble.index[1])).toBeGreaterThan(0)
     expect(t.tremble.middle.every((x) => x === 0)).toBe(true)
+  })
+})
+
+describe('안내 녹화 평가', () => {
+  it('정답 자세만 든 녹화는 지금 규칙으로 모든 구간 100%, 유지 구간 첫 프레임에 이미 확정돼 있다', () => {
+    const slot = RECORD_PREP_MS + RECORD_HOLD_MS
+    const frames: RecordedFrame[] = []
+    RECORD_STEPS.forEach((s, step) => {
+      for (let t = 0; t < slot; t += 1000 / 30) {
+        const lms = fakeLms(s.gesture, s.scissors ?? undefined)
+        frames.push({ t: step * slot + t, step, hold: t >= RECORD_PREP_MS, landmarks: lms, handedness: 'right' })
+      }
+    })
+    const clip: RecordedClip = { version: 2, engine: 'fake', aspect: ASPECT, hz: 30, steps: RECORD_STEPS, prepMs: RECORD_PREP_MS, holdMs: RECORD_HOLD_MS, frames }
+    const rows = evaluate(clip, METHODS['규칙·영상 좌표'])
+    expect(rows.map((r) => [r.label, r.view, r.frameRate, r.committedRate, r.commitMs]).filter((x) => x[2] !== 1 || x[3] !== 1 || (x[4] as number) > 1000 / 30)).toEqual([])
+    // 점이 없으면 놓침으로 센다
+    expect(evaluate(clip, METHODS['규칙·실제 3D']).every((r) => r.lost === r.frames && r.frameRate === 0)).toBe(true)
   })
 })
