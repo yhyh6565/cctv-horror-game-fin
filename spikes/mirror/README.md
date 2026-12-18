@@ -36,17 +36,19 @@ npx vite            # 그다음 http://localhost:5173/spikes/mirror/
 
 `captures/` 13인승(2026-12-18): 플레이어 시점 0·3단계(`13p-player-stage0.jpg`, `13p-player-stage3.jpg` — 거울 속 붉은 바닥 빛 확인), 내부 정면(`13p-interior-front.jpg`), 복도 문 정면(`13p-corridor-door.jpg`). 예전 15인승 어림 캡처: 문 0~4단계(`door-0.jpg`…`door-4.jpg`), 2×2 묶음(`sheet-door-0-2-3-4.jpg`), 위에서 본 배치(`top-view.jpg`). 모두 GPU 모드 Chromium(`--use-angle=metal --enable-gpu`), DPR 2, 1920×1080, 깜박임 끔.
 
-## 기준 그림 (연희 승인 대기, 2026-12-18)
+## 기준 그림 (연희 승인 2026-12-18)
 
-3d-scene 순서의 "공간마다 기준 그림 1장". 연희 승인 전에는 Blender·최종 아트로 가지 않는다.
+3d-scene 순서의 "공간마다 기준 그림 1장". 연희가 아래 두 장을 톤의 기준으로 승인했다(2026-12-18). Blender·최종 아트는 이 두 장과 `dimensions.ts`를 따른다.
 
 | 파일 | 공간 | 만든 방법 |
 |---|---|---|
-| `reference/interior-openart.jpg` | 엘리베이터 내부, 왼쪽 거울을 보는 1인칭 | OpenArt GPT Image 2.5 Sunburst image2image, 16:9 2K high, 참고 = `captures/door-2.jpg`(그레이박스 문 2단계) |
-| `reference/exterior-openart.jpg` | 복도 끝에서 본 엘리베이터 문 | 같은 모델 text2image, 16:9 2K high. 원작 묘사(`docs/scenario.md`)만 글로 넣음, 참고 그림 없음 |
+| `reference/interior-13p-openart.jpg` | 엘리베이터 내부, 뒷벽 앞에서 문 쪽 | OpenArt GPT Image 2 image2image, 16:9, 참고 = `captures/13p-interior-front.jpg`(13인승 그레이박스) |
+| `reference/exterior-13p-openart.jpg` | 복도에서 본 엘리베이터 문 정면 | 같은 방식, 참고 = `captures/13p-corridor-door.jpg`(13인승 그레이박스) |
+
+대체됨: `reference/interior-openart.jpg`, `reference/exterior-openart.jpg`(15인승 어림 그레이박스·글만으로 만든 첫 두 장).
 
 - OpenArt Free 요금제라 가운데에 큰 OpenArt 워터마크가 있다. 약관상 지우거나 가리지 않는다(openart.ai/terms 4.5). 무료 요금제 생성물은 비상업 게시에만 쓴다(4.1). 이 게임은 비상업 팬 창작이고, 그림은 내부 참고용이다.
-- 프롬프트 전문은 OpenArt Personal Project(폴더 없음) 기록에 있다. 사람·몸·얼굴·로고·CCTV 표식은 넣지 말라고 적었다.
+- 프롬프트 전문은 OpenArt 생성 기록에 있다. 첫 두 장(대체됨)은 Personal Project(폴더 없음)에서 만들었고 사람·몸·얼굴·로고·CCTV 표식은 넣지 말라고 적었다.
 
 ## 측정 — 13인승 (2026-12-18)
 
