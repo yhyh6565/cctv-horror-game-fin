@@ -12,13 +12,12 @@ Last session: 2026-12-18 | Status: **active — 기획 확정, 만들기 대기*
 - Linear: 프로젝트 Paused → In Progress. 옛 YEO-597·599~606은 Canceled(대체 티켓 댓글). 새 부모 YEO-2700 + 서브 YEO-2701~2709, 전부 Backlog.
 
 ## What's next
-손 스파이크(YEO-2701)는 PR #8(Draft)로 만들어 두었고 연희 판정을 기다린다(아래 `사람 몫`). 웹캠에서 주먹이 빠지는 문제는 원인을 좁혀 판정을 실제 3D 좌표로 바꿨다(`docs/research/hand-spike-2026-12-18/README.md` `주먹 인식 조사`). 연희 녹화로 인식률을 재는 일이 남았다. "간다"면 `/gate` 뒤 머지, "멈춘다/고쳐"면 그 지시대로. 거울 스파이크는 YEO-2702. 순서는 Linear blockedBy에 있다.
+손 스파이크(YEO-2701)는 PR #8(Draft)로 만들어 두었고 연희 판정을 기다린다(아래 `사람 몫`). 웹캠 손 모양 인식은 연희 녹화 2개로 쟀다. 엄지·검지 가위 판정을 '곧은 엄지'로 고친 뒤 12자세 모두 99~100%가 나왔다(`docs/research/hand-spike-2026-12-18/README.md` `연희 녹화 측정`). 캘리브레이션 제안은 연희 결정을 기다린다. "간다"면 `/gate` 뒤 머지, "멈춘다/고쳐"면 그 지시대로. 거울 스파이크는 YEO-2702. 순서는 Linear blockedBy에 있다.
 
 ## Open decisions
 - PRD §19 Open Questions. 귀신 손 경로는 Meta MHR lod0 직접으로 만들었다(코디네이터 승인, PRD §11). 남은 것: 손 통과 판정(§19-9), 손가락 묶기 조작 플레이테스트(§19-2).
 
 ## 사람 몫
-- [mirror-vn] 손 인식 녹화 2번 (YEO-2701). 이 워크트리(`~/orca/workspaces/cctv-horror-game-fin/cornetfish`)에서 `npm run dev` 뒤 `localhost:5173/spike-hand.html?source=webcam`을 연다. R(또는 `● 녹화 시작`)을 누르고, 화면 아래 안내 자세를 몇 초씩 하며 Space(또는 `다음 자세`)로 넘긴다. 12개를 다 하면 R로 끝낸다. 화면에 뜬 `recordings/hand/…` 경로에 저장된다. 같은 것을 주소 끝에 `&engine=gesture`를 붙여 한 번 더 하고, 두 경로를 알려 준다.
 - [mirror-vn] 손 스파이크 통과/중단 판정 (YEO-2701, PR #8). 볼 것: `docs/research/hand-spike-2026-12-18/README.md`의 캡처 표. 웹캠 확인: `npm run dev` 뒤 `/spike-hand.html?source=webcam`. 판단 기준: 핏기 없는 다듬어진 손으로 읽히는가, 보·바위·가위 반응과 대기 중 멈칫이 섬뜩한가. 남은 문제(엄지가 주먹에서 옆으로 남음, 핏줄·피부 결 없음)를 고칠지도 함께 정한다.
 
 ## Context for Claude
