@@ -112,31 +112,48 @@ export const THUMB_FIST_FRAMES: Record<1 | 2 | 3, { dir: [number, number, number
 }
 
 /**
- * 귀신 손 모습(PRD §11 '핏기 없는 다듬어진 손'). 텍스처 없이 셰이더로 그린다(ghostSkin.ts).
- * 색은 화면 색(sRGB). 피부는 붉은 기를 뺀 차가운 회백색, 손톱은 피부보다 살짝 어둡고 푸른 회색.
+ * 귀신 손 모습(PRD §11 '핏기 없는 다듬어진 손', 기준 그림 hand-ref-paper-openart.jpg). ghostSkin.ts가 쓴다.
+ * 피부 결은 CC0 텍스처(TextureCan Skin 0001 → public/textures/ghost-skin-detail.png, LICENSES.md)를
+ * 쉬는 자세 좌표로 세 방향 투영해 입히고, 색·핏줄·손금·주름·손톱·절단면은 셰이더로 그린다.
+ * 색은 화면 색(sRGB). 피부는 핏기 없는 상아빛 회백색, 핏줄은 옅은 청보라.
  */
 export const GHOST_LOOK = {
-  skin: '#cfccc5',
-  mottle: '#9ea4a2', // 얼룩(피부 밑 색 고르지 않음)
-  mottleAmount: 0.22,
-  vein: '#6f8296', // 손등 핏줄 — 푸른 회색, 아주 옅게
-  veinAmount: 0.17,
-  veinWidthM: 0.0024,
-  veinRaise: 0.00014, // 핏줄이 솟은 높이(미터)
-  skinRoughness: 0.62,
-  skinSpecular: 0.45, // 마네킹 광을 빼려고 반사 세기를 낮춘다(기본 1)
-  sheen: 0.25, // 피부 잔털 같은 부드러운 가장자리 빛
-  poreFreq: 650.0, // 숨구멍 무늬 빈도(1/미터)
-  poreDepth: 0.0001, // 높이(미터). 경사 ≈ 높이 × 빈도
-  fineLineDepth: 0.00004, // 더 잔 숨구멍(빈도 2.3배)
-  wrinkleDepth: 0.00004, // 마디 주름(줄 간격 1.6mm)
-  palmLineDepth: 0.00012, // 손금 홈
-  nail: '#bcbcb8', // 핏기 없는 손톱: 피부와 거의 같은 색, 살짝 회색
-  nailRoughness: 0.4, // 손질한 손톱은 피부보다 매끈하다
+  detailUrl: '/textures/ghost-skin-detail.png', // R 높이 · G 거칠기 · B AO (tools/blender/pack_skin_texture.py)
+  detailTileM: 0.06, // 텍스처 한 장이 덮는 피부 너비(미터). 칸 하나 ≈ 1.5mm(손등 잔주름 크기)
+  detailDepth: 0.00018, // 피부 결 높이(미터). 경사 ≈ 높이 ÷ 결 간격
+  detailRoughVar: 0.12, // 결에 따라 거칠기가 흔들리는 폭
+  cavity: 0.3, // 결 골(AO)이 어두워지는 정도
+  skin: '#d6d2c6',
+  mottle: '#a9a79c', // 얼룩(피부 밑 색 고르지 않음)
+  mottleAmount: 0.3,
+  tip: '#5f5b55', // 손끝·팔 쪽 잿빛(기준 그림의 어두운 손끝)
+  tipAmount: 0.9,
+  palmCenter: [-0.004, 0.065], // 잿빛이 시작되는 기준점(쉬는 자세 XY, 미터)
+  tipFrom: 0.03, // 손바닥 가운데에서 이 거리부터 어두워져
+  tipTo: 0.12, // 이 거리(중지 끝 근처)에서 가장 어둡다
+  armShade: 0.5, // 팔 토막이 절단면 쪽으로 어두워지는 정도(0~1)
+  crease: '#7c766c', // 손금·마디 주름 골 색
+  creaseAmount: 0.22,
+  vein: '#59607a', // 핏줄 — 잿빛 도는 청보라
+  veinAmount: 0.3, // 손등 핏줄
+  veinWidthM: 0.0022,
+  veinRaise: 0.00012, // 핏줄이 솟은 높이(미터)
+  armVeinAmount: 0.5, // 손목·팔 토막에서 길게 갈라지는 핏줄(기준 그림, ghostSkin.ts ARM_VEINS)
+  skinRoughness: 0.58,
+  skinSpecular: 0.4, // 마네킹 광을 빼려고 반사 세기를 낮춘다(기본 1)
+  sheen: 0.35, // 피부 잔털 같은 부드러운 가장자리 빛
+  wax: 0.03, // 밀랍처럼 그늘이 살짝 들뜨는 정도(바탕색 × 이 값을 스스로 낸다)
+  wrinkleDepth: 0.00003, // 마디 주름(줄 간격 1.6mm)
+  palmLineDepth: 0.00016, // 손금 홈
+  nail: '#bdb5ad', // 핏기 없는 손톱: 피부보다 살짝 어둡고 매끈(광은 clearcoat)
+  nailAmount: 0.75, // 손톱 색을 피부 위에 얼마나 덮나(1이면 붙인 스티커처럼 보였다)
+  nailRoughness: 0.32, // 손질한 손톱은 피부보다 매끈하다
+  nailClearcoat: 0.5, // 다듬은 손톱의 얇은 광
   nailMaskTint: 0.50 / 0.74, // GLB의 손톱 정점 색 = NAIL_RGB/SKIN_RGB (ghost_hand.py)
-  cut: '#d6d0c6', // 절단면: 피 없이 매끈한 밀랍색
-  cutRim: '#a9aaa4', // 단면 가장자리의 피부 한 겹
-  cutRoughness: 0.4,
+  cut: '#e2dccf', // 절단면: 피 없이 매끈한 밀랍색(피부보다 한 톤 밝다)
+  cutRim: '#b9b2a6', // 단면 가장자리의 피부 한 겹
+  cutRoughness: 0.45,
+  cutWax: 0.42, // 절단면은 아래를 향해 빛을 덜 받으므로 밀랍 빛을 더 낸다(기준 그림의 밝은 단면)
 } as const
 
 /**
@@ -154,13 +171,15 @@ export const GLASS = {
   hazeOpacity: 0.3, // 얼룩 지도에 곱한다 → 얼룩 자리 불투명도 최대 약 0.07
 } as const
 
-/** 확인용 카메라(?view=). front = 게임 시점, oblique = 비스듬히, back = 거울 뒤에서 손등(핏줄·손톱 확인용) */
+/** 확인용 카메라(?view=). front = 게임 시점, oblique = 비스듬히, back = 거울 뒤에서 손등(핏줄·손톱 확인용), cut = 아래에서 손목 절단면 */
 export const LOOK_VIEWS = {
   front: { pos: [0, 0, CAMERA_Z], target: [0, 0, 0] },
   // 확대(?zoom) 때 손이 화면 가운데 오도록 게임 시점을 아래로 평행 이동만 한 것
   'front-hand': { pos: [0, -0.06, CAMERA_Z], target: [0, -0.06, 0] },
   oblique: { pos: [0.42, 0.06, 0.6], target: [0, -0.06, -0.1] },
   back: { pos: [0.05, -0.02, -0.62], target: [0, -0.07, -0.1] },
+  // 아래 앞에서 올려다본 손목 절단면(기준 그림의 각도). 확대(?zoom)와 함께 쓴다
+  cut: { pos: [0.16, -0.42, 0.55], target: [0.015, -0.16, -0.05] },
 } as const
 
 /** 홀로그램 색 = 인식된 손 모양(PRD §13 3겹) */

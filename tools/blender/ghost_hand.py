@@ -34,7 +34,7 @@ MANIFEST_SHA256 = {
     "lod1.fbx": "d66fbca815bcde6532f728f1f63071003c5d43ff44f56e263a0807baec1ae055",
 }
 SIDE = "r"  # 오른손 하나를 만들고 웹에서 좌우 반전해 쓴다 (PRD §11)
-WRIST_CUT_OFFSET_M = 0.035  # 손목 관절에서 팔 쪽으로 자르는 거리
+WRIST_CUT_OFFSET_M = 0.06  # 손목 관절에서 팔 쪽으로 자르는 거리(기준 그림의 손목 아래 토막 길이에 맞춤, YEO-2711)
 KEEP_RADIUS_M = 0.30  # 자르기 전에 손목에서 이 거리 밖 정점은 버린다
 NAIL_CENTER_BACK_M = 0.007  # 손톱 중심 = 손끝(_null 뼈 머리)에서 손가락 뿌리 쪽으로 이만큼
 NAIL_HALF_LEN_M = 0.0065  # 손톱 반 길이
@@ -285,7 +285,7 @@ def main():
     widths = [c.x for c in co]
     width = max(widths) - min(widths)
     print(f"DIM verts={len(co)} faces={len(me.polygons)} length={length:.3f}m width={width:.3f}m cap_faces={n_cap}")
-    assert 0.16 < length < 0.26, f"손 길이 이상: {length}"
+    assert 0.18 < length < 0.28, f"손 길이 이상: {length}"
     assert 0.07 < width < 0.17, f"손 너비 이상(엄지 벌림 포함): {width}"
     mid_tip = arm.data.bones[f"{SIDE}_middle_null"].head_local
     assert mid_tip.z > 0.12 and abs(mid_tip.x) < 0.04, f"중지가 +Z를 향하지 않는다: {mid_tip}"

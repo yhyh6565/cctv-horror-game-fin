@@ -134,9 +134,9 @@ function Scene({ store, mode, pose: poseRef, onTick, onLabel }: {
     <>
       <color attach="background" args={['#050607']} />
       <fog attach="fog" args={['#050607', 1.3, 2.8]} />
-      {/* 귀신 손: 핏기 없는 창백한 손이 어둠 속에서 읽히도록 앞에서 차가운 빛, 뒤에서 가장자리 빛 */}
-      <ambientLight intensity={0.35} color="#c9d6dd" />
-      <directionalLight position={[0.25, 0.6, 1.5]} intensity={2.6} color="#e8eef2" />
+      {/* 귀신 손: 천장 형광등처럼 위·앞에서 중성 빛(기준 그림의 상아빛 피부가 푸르게 뜨지 않게), 뒤에서 차가운 가장자리 빛 */}
+      <ambientLight intensity={0.22} color="#cfcbc2" />
+      <directionalLight position={[0.2, 1.0, 1.2]} intensity={2.8} color="#f4f0e8" />
       <pointLight position={[-0.25, 0.3, -0.55]} intensity={1.2} color="#9cc0d4" distance={1.5} />
       {/* 유리: 흐림·색조·비침 */}
       <Glass />
