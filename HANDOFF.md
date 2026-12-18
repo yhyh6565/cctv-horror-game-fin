@@ -12,10 +12,10 @@ Last session: 2026-12-18 | Status: **active — 기획 확정, 만들기 대기*
 - Linear: 프로젝트 Paused → In Progress. 옛 YEO-597·599~606은 Canceled(대체 티켓 댓글). 새 부모 YEO-2700 + 서브 YEO-2701~2709, 전부 Backlog.
 
 ## What's next
-**연희가 "만들어"라고 하면 손 스파이크(YEO-2701)·거울 스파이크(YEO-2702)부터.** 순서는 Linear blockedBy에 있다. 손 스파이크 첫 단계는 Humanoit 내보낸 손의 출처 모델·라이선스 확인(Tripo 경로와 비교 후보).
+**연희가 "만들어"라고 하면 손 스파이크(YEO-2701)·거울 스파이크(YEO-2702)부터.** 순서는 Linear blockedBy에 있다. 손 제작 경로 후보와 라이선스 조사 결과는 PRD §11.
 
 ## Open decisions
-- PRD §19 Open Questions 10개. 가장 먼저 걸리는 것: 3번 답 고르는 방식(추천: 답 풀 + 브라우저 문장 비교 모델, 한국어 모델은 약 118MB), 귀신 손 제작 경로(Tripo vs Humanoit), 손가락 묶기 조작 플레이테스트.
+- PRD §19 Open Questions 8개. 가장 먼저 걸리는 것: 귀신 손 제작 경로(제안: Humanoit Momentum → Tripo, MetaHuman은 Epic 원문 확인 전 사용 안 함, PRD §11), 손가락 묶기 조작 플레이테스트.
 
 ## Context for Claude
 - `docs/PRD.md`가 판정·장면 전환의 단일 출처. 문서에 없는 규칙은 만들지 않는다.
