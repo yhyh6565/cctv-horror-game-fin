@@ -12,13 +12,13 @@ Last session: 2026-12-18 | Status: **active — 기획 확정, 만들기 대기*
 - Linear: 프로젝트 Paused → In Progress. 옛 YEO-597·599~606은 Canceled(대체 티켓 댓글). 새 부모 YEO-2700 + 서브 YEO-2701~2709, 전부 Backlog.
 
 ## What's next
-손 스파이크(YEO-2701)는 PR #8(Draft)로 만들어 두었고 연희 판정을 기다린다(아래 `사람 몫`). 연희 판정은 "동작 통과, 모습 한 번 더"였고, 모습 2차(핏기 없는 피부 결·옅은 핏줄·손톱·절단면 셰이더, 엄지 접힘, 유리 너머 흐림)를 만들어 캡처로 다시 확인을 기다린다(README `모습 2차`). 캘리브레이션은 PRD §12.4로 정해졌다. 모습이 통과되면 `/gate` 뒤 PR 준비 완료·머지. 거울 스파이크는 YEO-2702. 순서는 Linear blockedBy에 있다.
+손 스파이크(YEO-2701)는 동작 통과로 닫았고(연희 2026-12-18) PR #8은 준비 완료(머지 대기)다. 모습은 본 제작으로 넘겼다: 손 기준 그림(Jarvis가 뽑는다) → CC0 피부 사진 텍스처(PRD §11). 지금 셰이더 `ghostSkin.ts`는 자리표시. 캘리브레이션은 PRD §12.4. 거울 스파이크는 YEO-2702. 순서는 Linear blockedBy에 있다.
 
 ## Open decisions
-- PRD §19 Open Questions. 귀신 손 경로는 Meta MHR lod0 직접으로 만들었다(코디네이터 승인, PRD §11). 남은 것: 손 통과 판정(§19-9), 손가락 묶기 조작 플레이테스트(§19-2).
+- PRD §19 Open Questions. 귀신 손 경로(MHR lod0 직접)는 동작 통과로 닫혔다(§19-10). 남은 것: 거울 스파이크 통과(§19-9), 손가락 묶기 조작 플레이테스트(§19-2), 손 본 제작(기준 그림 → CC0 피부 텍스처)을 둘 티켓.
 
 ## 사람 몫
-- [mirror-vn] 손 모습 2차 확인 (YEO-2701, PR #8). 볼 것: `docs/research/hand-spike-2026-12-18/look-sheet.jpg`(바위·보·가위 × 정면/비스듬히)와 README `모습 2차` 표. 직접 보기: `npm run dev` 뒤 `/spike-hand.html?ghostPose=rock&view=front-hand&zoom=2.3&holo=0`(rock을 paper·scissors로, view를 oblique·back으로 바꿔 본다). 판단 기준: "피 없이 깨끗하게 잘린, 은근히 손질된 손"으로, 유리 너머에 있는 것으로 읽히는가.
+- [mirror-vn] PR #8 머지 (YEO-2701, 손 스파이크 닫힘, /gate 통과).
 
 ## Context for Claude
 - `docs/PRD.md`가 판정·장면 전환의 단일 출처. 문서에 없는 규칙은 만들지 않는다.
