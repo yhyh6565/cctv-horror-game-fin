@@ -307,6 +307,16 @@ describe('§7 2단계', () => {
   })
 })
 
+describe('§19-12 같은 시각 마감', () => {
+  it('§19-12 박자 미응답 상한과 손 소실 5초가 같은 순간이면 미응답(패 → 질문)이 먼저', () => {
+    const p = new Play().toStage2()
+    const beatAt = p.state.stage2.nextBeatAt!
+    p.sendAt(beatAt - 1 * S, { type: 'hand', present: false, gesture: null }).sendAt(beatAt + 4 * S, { type: 'tick' })
+    expect(p.state.stage2.misses).toBe(1)
+    expect(p.scene).toBe('question')
+  })
+})
+
 describe('§7.2 귀신 질문', () => {
   it('§7.2 1·2번째 질문 진실 → 깨달음 독백 → 2단계', () => {
     const p = new Play().toStage2().show('rock').toNextBeat().send({ type: 'answer', choice: 'truth' })
@@ -333,6 +343,12 @@ describe('§7.2 귀신 질문', () => {
     expect(p.scene).toBe('question')
     p.wait(1)
     expect(p.state.ending).toBe('end-death')
+  })
+
+  it('§7.2 마감 순간(정확히 10초)에 온 대답은 늦지 않았다 (§19-12)', () => {
+    const p = new Play().toStage2().show('rock').toNextBeat()
+    p.sendAt(p.state.sceneSince + 10 * S, { type: 'answer', choice: 'truth' })
+    expect(p.scene).toBe('realization')
   })
 
   it('§7.2 3패 뒤 세 번째 질문에 무엇을 고르든 대답하면 99번 → 뒤바뀜 엔딩', () => {

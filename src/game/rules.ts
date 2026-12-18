@@ -31,7 +31,8 @@ export const GHOST_RULE: Readonly<Record<PlayerHand, GhostRuleRow>> = {
 }
 
 /**
- * 가위바위보를 하지 않는 대기 시간(§5): 가위를 하면 거울 속 손만 멈칫한다. 나머지는 따라 한다.
+ * 가위바위보를 하지 않는 대기 시간(§5): 가위를 하면 거울 속 손만 멈칫한다. 나머지는 따라 한다
+ * (바위도 따라 한다 — 손 스파이크 동작 통과 판, PRD §19-12).
  * 묶은 손은 판과 같은 이유로 주먹도 가위도 못 내 펴진다(§5 묶은 것이 이기는 이유).
  */
 export const GHOST_IDLE: Readonly<Record<PlayerHand, GhostAction>> = {
@@ -44,6 +45,9 @@ export const GHOST_IDLE: Readonly<Record<PlayerHand, GhostAction>> = {
 export function judgeRound(hand: PlayerHand): GhostRuleRow {
   return GHOST_RULE[hand]
 }
+
+/** 2단계 박자 미응답(§7.1): 첫 번째는 경고와 함께 패, 이 횟수째는 사망 */
+export const BEAT_MISS_DEATH = 2
 
 /** 귀신 질문(§7.2): n패 뒤 n번째 질문 */
 export interface GhostQuestion {

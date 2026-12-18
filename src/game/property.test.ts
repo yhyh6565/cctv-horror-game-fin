@@ -92,6 +92,31 @@ describe('불변식 (시드 300개 × 사건 400개)', () => {
     expect([...reached].sort()).toEqual(SCENES.filter((x) => x !== 'warning').sort())
   })
 
+  it('§3 3번 출구: 1단계에서 온 사람만 10번, 2단계에서 온 사람만 11번', () => {
+    let tens = 0
+    let elevens = 0
+    for (const seed of SEEDS) {
+      let s = createGame()
+      for (const ev of randomEvents(seed)) {
+        const r = step(s, ev)
+        for (const e of r.effects) {
+          if (e.type !== 'scene') continue
+          if (e.to === 'no10') {
+            tens++
+            expect(r.state.origin).toBe(1)
+          }
+          if (e.to === 'no11') {
+            elevens++
+            expect(r.state.origin).toBe(2)
+          }
+        }
+        s = r.state
+      }
+    }
+    expect(tens).toBeGreaterThan(0)
+    expect(elevens).toBeGreaterThan(0)
+  })
+
   it('결정성: 같은 사건열은 같은 상태·신호', () => {
     for (const seed of SEEDS.slice(0, 50)) {
       const ev = randomEvents(seed)

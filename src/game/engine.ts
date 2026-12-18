@@ -8,7 +8,7 @@ import {
   STAGE1_FLOORS, STAGE1_ROUNDS, STAGE2_BEAT_S, STAGE2_BEAT_SPEEDUP, STAGE2_DRAW_LIMIT,
 } from './config'
 import {
-  DOOR_STAGE_OPEN, doorStageForStage1Losses, judgeRound, questionAfterLoss,
+  BEAT_MISS_DEATH, DOOR_STAGE_OPEN, doorStageForStage1Losses, judgeRound, questionAfterLoss,
   type GhostAction, type GhostQuestion, type Gesture, type Outcome, type PlayerHand, type ScissorsKind,
 } from './rules'
 import { findTransition, isEnding, transition, type EndingId, type SceneId, type TriggerId } from './transitions'
@@ -153,8 +153,10 @@ export function step(prev: GameState, ev: GameEvent): StepResult {
   if (prev.ending) return { state: prev, effects: [] } // 엔딩은 끝 상태 (§4)
   const s = structuredClone(prev)
   const fx: Effect[] = []
-  advance(s, ev.t, fx)
+  // 사건과 같은 시각에 닿은 마감은 사건 다음에 처리한다: 마감 순간에 온 입력은 늦지 않았다(§7.2 "넘기면")
+  advance(s, ev.t, fx, true)
   if (!s.ending) handle(s, ev, fx)
+  advance(s, ev.t, fx)
   return { state: s, effects: fx }
 }
 
@@ -229,9 +231,12 @@ type TimerKind =
   | 'panel-close' | 'panel-press' | 'lost-warn' | 'lost-scare' | 'beat' | 'beat-miss' | 'question-timeout'
   | 'hold-complete' | 'hold-drop'
 
-/** 같은 시각이면 앞에 있는 것이 먼저(움직이기 시작한 순간에는 버튼이 반응하지 않는다 §4.1) */
+/**
+ * 마감이 같은 시각이면 앞에 있는 것이 먼저 (제안, PRD §19-12):
+ * 움직이기 시작한 순간에는 버튼이 반응하지 않는다(§4.1). 박자 미응답이 손 소실 점프스케어보다 먼저(덜 가혹한 쪽, §2-6).
+ */
 const TIMER_ORDER: readonly TimerKind[] = [
-  'panel-close', 'panel-press', 'lost-scare', 'lost-warn', 'beat-miss', 'beat', 'question-timeout', 'hold-drop', 'hold-complete',
+  'panel-close', 'panel-press', 'beat-miss', 'lost-scare', 'lost-warn', 'beat', 'question-timeout', 'hold-drop', 'hold-complete',
 ]
 
 function timers(s: GameState): { kind: TimerKind; at: number }[] {
@@ -272,12 +277,12 @@ function timers(s: GameState): { kind: TimerKind; at: number }[] {
   return out
 }
 
-/** 시각 t까지 마감이 온 타이머를 시각 순서대로 처리한다 */
-function advance(s: GameState, t: number, fx: Effect[]): void {
+/** 시각 t까지(before면 t 직전까지) 마감이 온 타이머를 시각 순서대로 처리한다 */
+function advance(s: GameState, t: number, fx: Effect[], before = false): void {
   for (;;) {
     if (s.ending) return
     const due = timers(s)
-      .filter((x) => x.at <= t)
+      .filter((x) => (before ? x.at < t : x.at <= t))
       .sort((a, b) => a.at - b.at || TIMER_ORDER.indexOf(a.kind) - TIMER_ORDER.indexOf(b.kind))[0]
     if (!due) break
     flow(s, Math.max(due.at, s.t))
@@ -361,7 +366,6 @@ function handle(s: GameState, ev: GameEvent, fx: Effect[]): void {
       if (s.scene !== 'boarding' || ev.floor === s.panel.floor) return
       s.panel.floor = ev.floor
       s.panel.since = s.t
-      advance(s, s.t, fx) // 누름 유지 시간이 0이어도 바로 반영
       return
     case 'round-call':
       if (s.scene !== 'stage1' || s.stage1.calling) return
@@ -372,7 +376,7 @@ function handle(s: GameState, ev: GameEvent, fx: Effect[]): void {
       onAnswer(s, ev.choice, fx)
       return
     case 'hold-button':
-      onHoldButton(s, ev.inside, fx)
+      onHoldButton(s, ev.inside)
       return
   }
 }
@@ -475,7 +479,7 @@ function beatMiss(s: GameState, fx: Effect[]): void {
   fx.push({ type: 'beat-miss', count: s.stage2.misses })
   record(s, { stage: 2, hand: null, ghost: null, action: null, outcome: 'lose', reason: 'beat-miss' }, fx)
   // §7.1: 첫 번째는 경고와 함께 패, 두 번째는 사망
-  if (s.stage2.misses >= 2) go(s, 'beat-miss-twice', fx)
+  if (s.stage2.misses >= BEAT_MISS_DEATH) go(s, 'beat-miss-twice', fx)
   else stage2Lose(s, fx)
 }
 
@@ -508,7 +512,7 @@ function onAnswer(s: GameState, choice: 'truth' | 'lie', fx: Effect[]): void {
 }
 
 // §9.3 11번
-function onHoldButton(s: GameState, inside: boolean, fx: Effect[]): void {
+function onHoldButton(s: GameState, inside: boolean): void {
   if (s.scene !== 'no11') return
   const hd = s.hold
   if (inside === hd.inside) return
@@ -523,5 +527,4 @@ function onHoldButton(s: GameState, inside: boolean, fx: Effect[]): void {
     // 처음 손끝을 대기 전에는 이탈로 세지 않는다
     hd.outsideSince = s.t
   }
-  advance(s, s.t, fx)
 }
