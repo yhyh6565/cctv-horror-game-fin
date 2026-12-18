@@ -18,7 +18,7 @@ Last session: 2026-12-18 | Status: **active — 기획 확정, 만들기 대기*
 - PRD §19 Open Questions. 귀신 손 경로(MHR lod0 직접)는 동작 통과로 닫혔다(§19-10). 남은 것: 거울 스파이크 통과(§19-9), 손가락 묶기 조작 플레이테스트(§19-2), 손 본 제작(기준 그림 → CC0 피부 텍스처)을 둘 티켓.
 
 ## 사람 몫
-- [mirror-vn] PR #8 머지 (YEO-2701, 손 스파이크 닫힘, /gate 통과).
+- [mirror-vn] PR #8 머지 (YEO-2701, 손 스파이크 닫힘). /gate: 테스트·gitleaks·semgrep·plan-check 통과, tsc 1건은 main에 원래 있던 `ScenePlayer.tsx` → `TornNotice` 없음 오류(PR 본문 `발견한 기존 문제`).
 
 ## Context for Claude
 - `docs/PRD.md`가 판정·장면 전환의 단일 출처. 문서에 없는 규칙은 만들지 않는다.
