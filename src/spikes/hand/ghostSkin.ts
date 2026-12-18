@@ -37,13 +37,12 @@ const ARM_VEINS: [[number, number, number, number], [number, number, number]][] 
   [[1.70, 0.35, 140, 0.3], [-0.02, 0.010, 0.4]],
 ]
 
-// 옅은 잔금(모델 XY): 운명선·엄지 두덩·새끼 두덩의 잔주름, 손목의 팔찌 주름 두 줄. 큰 손금의 절반 세기
+// 옅은 잔금(모델 XY): 운명선·엄지 두덩·새끼 두덩의 잔주름. 큰 손금의 절반 세기
+// (손목 팔찌 주름은 이음매 띠처럼 보여 뺐다, 연희 2026-12-18)
 const PALM_FAINT: [number, number, number, number][] = [
   [-0.004, 0.014, -0.006, 0.034], [-0.006, 0.034, -0.009, 0.056],
   [0.024, 0.041, 0.034, 0.033], [0.021, 0.031, 0.032, 0.024], [0.019, 0.022, 0.030, 0.017],
   [-0.041, 0.036, -0.029, 0.032], [-0.042, 0.027, -0.031, 0.022],
-  [-0.030, 0.003, -0.010, 0.000], [-0.010, 0.000, 0.012, 0.000], [0.012, 0.000, 0.028, 0.004],
-  [-0.028, -0.005, -0.008, -0.007], [-0.008, -0.007, 0.014, -0.007], [0.014, -0.007, 0.026, -0.004],
 ]
 
 const segList = (s: [number, number, number, number][]) =>
@@ -111,6 +110,9 @@ export function makeSkinMaterial(knuckles: Knuckle[], detail: THREE.Texture): TH
     ghMottle: { value: new THREE.Color(L.mottle) },
     ghTip: { value: new THREE.Color(L.tip) },
     ghCrease: { value: new THREE.Color(L.crease) },
+    ghWarm: { value: new THREE.Color(L.mottleWarm) },
+    ghSss: { value: new THREE.Color(L.sssColor) },
+    ghShadow: { value: new THREE.Color(L.shadowTint) },
   }
   const N = knuckles.length
   m.onBeforeCompile = (s) => {
@@ -128,6 +130,7 @@ varying vec3 vRest; varying vec3 vRestN; varying float vNail;
 uniform vec3 ghKnPos[${N}]; uniform vec3 ghKnDir[${N}];
 uniform vec3 ghNail; uniform vec3 ghVein; uniform vec3 ghMottle; uniform vec3 ghTip; uniform vec3 ghCrease;
 uniform sampler2D ghDetail; uniform float ghTile;
+uniform vec3 ghWarm; uniform vec3 ghSss; uniform vec3 ghShadow;
 const vec4 GH_VEINS[${VEINS.length}] = vec4[](${segList(VEINS)});
 const vec4 GH_PALM[${PALM_LINES.length}] = vec4[](${segList(PALM_LINES)});
 const vec4 GH_FAINT[${PALM_FAINT.length}] = vec4[](${segList(PALM_FAINT)});
@@ -143,7 +146,9 @@ float gh_veinMask() {
   for (int i = 0; i < ${VEINS.length}; i++) d = min(d, gh_segDist(p, GH_VEINS[i]));
   float w = ${L.veinWidthM.toFixed(4)} * (0.75 + 0.5 * gh_noise(vRest * 150.0));
   float hide = smoothstep(0.25, 0.6, gh_noise(vRest * 55.0 + 3.1));
-  return dorsal * hide * (1.0 - smoothstep(0.0, w, d)) * smoothstep(-0.004, 0.008, vRest.y);
+  // 피부 밑에 비치는 것처럼 심을 흐리게, 둘레로 옅게 번진다
+  float v = max(0.6 * (1.0 - smoothstep(0.0, w * 1.6, d)), 0.35 * (1.0 - smoothstep(0.0, w * 4.0, d)));
+  return dorsal * hide * v * smoothstep(-0.004, 0.008, vRest.y);
 }
 // 손목·팔 토막의 핏줄(기준 그림): 팔 둘레 각도·길이 좌표에서 길게 이어지며 가늘게 갈라지는 청보라 선.
 // 각 줄 = (시작 각도, 흔들림 폭, 흔들림 빈도, 위상, 시작 높이, 끝 높이, 굵기 배율). 높이는 손목 관절 기준(미터, 아래가 팔)
@@ -159,8 +164,8 @@ float gh_armVein() {
     float d = abs(atan(sin(th - c), cos(th - c))) * r; // 각도 차 → 피부 위 거리(미터)
     float w = ${L.veinWidthM.toFixed(4)} * 0.5 * b.z * (0.7 + 0.6 * gh_noise(vRest * 200.0));
     float span = smoothstep(b.x - 0.004, b.x + 0.004, y) * (1.0 - smoothstep(b.y - 0.006, b.y + 0.004, y));
-    // 가는 심 + 피부 밑으로 번진 넓고 옅은 테
-    v = max(v, max(1.0 - smoothstep(0.0, w, d), 0.4 * (1.0 - smoothstep(0.0, w * 5.0, d))) * span);
+    // 흐린 심 + 피부 밑으로 번진 넓고 옅은 테(펜 선처럼 또렷하지 않게)
+    v = max(v, max(0.55 * (1.0 - smoothstep(0.0, w * 1.8, d)), 0.4 * (1.0 - smoothstep(0.0, w * 6.0, d))) * span);
   }
   float fade = 0.55 + 0.45 * smoothstep(0.25, 0.6, gh_noise(vRest * 60.0 + 1.7)); // 군데군데 피부 밑으로 옅어진다
   return arm * fade * v;
@@ -215,12 +220,18 @@ vec3 ghDet = gh_detail(vRest, vRestN);
 float ghSkin = 1.0 - vNail;
 float ghMot = gh_noise(vRest * 30.0) * 0.45 + gh_noise(vRest * 70.0) * 0.35 + gh_noise(vRest * 210.0) * 0.2;
 diffuseColor.rgb = mix(diffuseColor.rgb, ghMottle, ${L.mottleAmount.toFixed(3)} * ghMot);
-diffuseColor.rgb = mix(diffuseColor.rgb, ghTip, ${L.tipAmount.toFixed(3)} * gh_tipShade() * ghSkin);
+// 큰 얼룩: 피부 밑 색이 몇 cm 단위로 따뜻하게·잿빛으로 고르지 않다(마네킹처럼 한 색이 아니게)
+float ghLow = smoothstep(0.3, 0.75, gh_noise(vRest * 14.0 + 2.0) * 0.7 + gh_noise(vRest * 33.0) * 0.3);
+diffuseColor.rgb = mix(diffuseColor.rgb, ghWarm, ${L.mottleWarmAmount.toFixed(3)} * ghLow);
+// 손톱 가장자리는 피부로 스며들게(정점 마스크를 한 번 더 부드럽게) — 붙인 원판처럼 보이지 않게.
+// 손끝 잿빛보다 먼저 칠해 손톱도 손끝과 함께 어두워진다(나중에 칠하면 밝은 원판이 떠 보였다)
+float ghNailSoft = smoothstep(0.15, 1.0, vNail);
+diffuseColor.rgb = mix(diffuseColor.rgb, ghNail, ${L.nailAmount.toFixed(3)} * ghNailSoft);
+diffuseColor.rgb = mix(diffuseColor.rgb, ghTip, ${L.tipAmount.toFixed(3)} * gh_tipShade());
 float ghV = max(gh_veinMask() * ${L.veinAmount.toFixed(3)}, gh_armVein() * ${L.armVeinAmount.toFixed(3)});
 diffuseColor.rgb = mix(diffuseColor.rgb, ghVein, ghV * ghSkin);
 diffuseColor.rgb = mix(diffuseColor.rgb, ghCrease, ${L.creaseAmount.toFixed(3)} * max(gh_palmMask(), gh_creaseLine()) * ghSkin);
-diffuseColor.rgb *= 1.0 - ${L.cavity.toFixed(3)} * (1.0 - ghDet.b) * ghSkin;
-diffuseColor.rgb = mix(diffuseColor.rgb, ghNail, ${L.nailAmount.toFixed(3)} * vNail);`)
+diffuseColor.rgb *= 1.0 - ${L.cavity.toFixed(3)} * (1.0 - ghDet.b) * ghSkin;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = mix(roughnessFactor + ${L.detailRoughVar.toFixed(3)} * (ghDet.g - 0.5), ${L.nailRoughness.toFixed(2)}, vNail);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -234,7 +245,17 @@ roughnessFactor = mix(roughnessFactor + ${L.detailRoughVar.toFixed(3)} * (ghDet.
   normal = gh_perturb(-vViewPosition, normal, h, faceDirection);
 }`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
-material.clearcoat *= vNail; // 얇은 광은 손톱에만`)
+material.clearcoat *= vNail * vNail; // 얇은 광은 손톱에만, 가장자리로 갈수록 옅게`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+// 밀랍 피부의 빛 스밈(가짜 표면 밑 산란): 빛이 그늘 쪽으로 감겨 들고, 감겨 든 빛과 그늘은 따뜻한 빛을 띤다
+#if NUM_DIR_LIGHTS > 0
+for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
+  float ghNl = dot(normal, directionalLights[i].direction);
+  float ghWrap = max(0.0, (ghNl + ${L.sssWrap.toFixed(3)}) / ${(1 + L.sssWrap).toFixed(3)}) - max(0.0, ghNl);
+  reflectedLight.directDiffuse += ghWrap * directionalLights[i].color * BRDF_Lambert(material.diffuseColor) * ghSss * ${L.sssAmount.toFixed(3)} * (1.0 - vNail);
+}
+#endif
+reflectedLight.indirectDiffuse *= ghShadow;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 totalEmissiveRadiance += diffuseColor.rgb * ${L.wax.toFixed(3)}; // 밀랍처럼 그늘이 살짝 들뜬다`)
       .replace('#include <opaque_fragment>', CLAMP_OUT)

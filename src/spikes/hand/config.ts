@@ -126,6 +126,12 @@ export const GHOST_LOOK = {
   skin: '#d6d2c6',
   mottle: '#a9a79c', // 얼룩(피부 밑 색 고르지 않음)
   mottleAmount: 0.3,
+  mottleWarm: '#c9c0b5', // 큰 얼룩(몇 cm 단위)의 따뜻한 쪽 — 핏기는 없이 상아빛이 짙어지는 정도
+  mottleWarmAmount: 0.3,
+  sssColor: '#dcc6b6', // 빛이 그늘 쪽으로 감겨 들 때의 색(피부 밑 산란 흉내). 따뜻할수록 밀랍·살 같다
+  sssWrap: 0.55, // 빛이 그늘 쪽으로 감겨 드는 폭(0이면 없음, 1이면 반대편까지)
+  sssAmount: 1.0,
+  shadowTint: '#f4ebe2', // 주변광(그늘)을 곱하는 색: 그늘을 살짝 따뜻하게
   tip: '#5f5b55', // 손끝·팔 쪽 잿빛(기준 그림의 어두운 손끝)
   tipAmount: 0.9,
   palmCenter: [-0.004, 0.065], // 잿빛이 시작되는 기준점(쉬는 자세 XY, 미터)
@@ -134,10 +140,10 @@ export const GHOST_LOOK = {
   armShade: 0.5, // 팔 토막이 절단면 쪽으로 어두워지는 정도(0~1)
   crease: '#7c766c', // 손금·마디 주름 골 색
   creaseAmount: 0.22,
-  vein: '#59607a', // 핏줄 — 잿빛 도는 청보라
-  veinAmount: 0.3, // 손등 핏줄
+  vein: '#767c95', // 핏줄 — 잿빛 도는 청보라. 피부 밑에 비치는 정도로 옅게
+  veinAmount: 0.28, // 손등 핏줄
   veinWidthM: 0.0022,
-  veinRaise: 0.00012, // 핏줄이 솟은 높이(미터)
+  veinRaise: 0.00008, // 핏줄이 솟은 높이(미터)
   armVeinAmount: 0.5, // 손목·팔 토막에서 길게 갈라지는 핏줄(기준 그림, ghostSkin.ts ARM_VEINS)
   skinRoughness: 0.58,
   skinSpecular: 0.4, // 마네킹 광을 빼려고 반사 세기를 낮춘다(기본 1)
@@ -145,10 +151,10 @@ export const GHOST_LOOK = {
   wax: 0.03, // 밀랍처럼 그늘이 살짝 들뜨는 정도(바탕색 × 이 값을 스스로 낸다)
   wrinkleDepth: 0.00003, // 마디 주름(줄 간격 1.6mm)
   palmLineDepth: 0.00016, // 손금 홈
-  nail: '#bdb5ad', // 핏기 없는 손톱: 피부보다 살짝 어둡고 매끈(광은 clearcoat)
-  nailAmount: 0.75, // 손톱 색을 피부 위에 얼마나 덮나(1이면 붙인 스티커처럼 보였다)
-  nailRoughness: 0.32, // 손질한 손톱은 피부보다 매끈하다
-  nailClearcoat: 0.5, // 다듬은 손톱의 얇은 광
+  nail: '#c4bcb2', // 핏기 없는 손톱: 피부보다 살짝 어둡고 매끈(광은 clearcoat)
+  nailAmount: 0.5, // 손톱 색을 피부 위에 얼마나 덮나(0.75도 붙인 원판처럼 보였다)
+  nailRoughness: 0.42, // 손질한 손톱은 피부보다 매끈하다
+  nailClearcoat: 0.3, // 다듬은 손톱의 얇은 광
   nailMaskTint: 0.50 / 0.74, // GLB의 손톱 정점 색 = NAIL_RGB/SKIN_RGB (ghost_hand.py)
   cut: '#e2dccf', // 절단면: 피 없이 매끈한 밀랍색(피부보다 한 톤 밝다)
   cutRim: '#b9b2a6', // 단면 가장자리의 피부 한 겹
