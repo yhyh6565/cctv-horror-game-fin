@@ -15,7 +15,7 @@ Last session: 2026-12-18 | Status: **active — 기획 확정, 만들기 대기*
 **연희가 "만들어"라고 하면 손 스파이크(YEO-2701)·거울 스파이크(YEO-2702)부터.** 순서는 Linear blockedBy에 있다. 손 제작 경로 후보와 라이선스 조사 결과는 PRD §11.
 
 ## Open decisions
-- PRD §19 Open Questions 8개. 가장 먼저 걸리는 것: 귀신 손 제작 경로(제안: Humanoit Momentum → Tripo, MetaHuman은 Epic 원문 확인 전 사용 안 함, PRD §11), 손가락 묶기 조작 플레이테스트.
+- PRD §19 Open Questions 7개. 가장 먼저 걸리는 것: 귀신 손 제작 경로(제안: Humanoit Momentum → Tripo, MetaHuman은 Epic 원문 확인 전 사용 안 함, PRD §11), 손가락 묶기 조작 플레이테스트.
 
 ## Context for Claude
 - `docs/PRD.md`가 판정·장면 전환의 단일 출처. 문서에 없는 규칙은 만들지 않는다.
