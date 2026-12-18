@@ -1,0 +1,17 @@
+mirror-vn ghost hand model (public/models/ghost-hand.glb)
+
+This model is a Derivative Work of the Momentum Human Rig (MHR), v1.2.2.
+Copyright (c) Meta Platforms, Inc. and affiliates.
+https://github.com/facebookresearch/MHR
+Licensed under the Apache License, Version 2.0 (see MHR-Apache-2.0.txt in this directory).
+
+Source file: assets/lod0.fbx from the v1.2.2 release assets.zip
+(sha256 f741aff3c3d00f45faececc17e9fb25ea13dd7fce32cb869326a78b48a2e9320,
+matching the release manifest mhr-assets-v1.json).
+
+Modifications by the mirror-vn project (2026-12-18), made with tools/blender/ghost_hand.py:
+- removed identity and expression shape keys (neutral body only);
+- extracted the right hand, cut 3.5 cm proximal to the wrist joint, and capped the cut;
+- kept only the wrist and finger joints (23 bones), merging other weights into the wrist;
+- re-oriented the hand (wrist at origin, fingers up);
+- added baked nail colors (vertex colors) and two materials.
