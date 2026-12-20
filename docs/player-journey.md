@@ -24,7 +24,8 @@ flowchart TD
   Timeout --> Lose
   Draw --> Continue{"최고층에 도착했나?<br/>1단계는 총 3판"}
   Lose --> Continue
-  Continue -->|아직 · 손을 내려도 되는 대기| Prep
+  Continue -->|아직| Wait["손을 내려도 되는 대기<br/>선택: 제자리에서 둘러보기"]
+  Wait -->|거울 시점 복귀| Prep
   Continue -->|3판 모두 무승| Top["13번 · 1930819F<br/>거울 문이 끝까지 열림 → 2단계"]
   classDef ending fill:#642d31,color:#fff,stroke:#dc8688
   classDef next fill:#1e504f,color:#fff,stroke:#72beb8
@@ -38,8 +39,9 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  Top["13번에서 진입 · 귀신이 박자를 잡음"]
-  Top --> Beat{"박자에 맞춰 낸 수"}
+  Top["13번에서 진입"]
+  Top --> Wait["첫 박자 전 대기<br/>선택: 제자리에서 둘러보기"]
+  Wait -->|거울 시점 복귀 · 귀신이 박자를 잡음| Beat{"박자에 맞춰 낸 수"}
   Beat -->|묶은 가위 대 보| Win2["승 · 3번 유리창으로<br/>지금까지 한 대답 횟수 0~2회 유지"]
   Beat -->|보 대 보| Ties{"연속 세 번째 비김인가?"}
   Ties -->|아니오| Fast["비김 · 다음 박자가 빨라짐"]
