@@ -19,7 +19,7 @@ flowchart TD
   Input -->|수 확정| Reveal{"같은 박자로<br/>마지막 보에 두 손 공개"}
   Input -.->|감시 중 손 소실 5초| Lost(["점프스케어 엔딩"])
   Reveal -->|보 대 보| Draw["비김 · 층만 상승"]
-  Reveal -->|바위 대 보 또는 가위 대 바위| Lose["패 · 층 상승과 거울 속 문 한 단계 열림"]
+  Reveal -->|바위 대 보 또는 가위 대 바위| Lose["패 · 층 상승과 실제 문·거울 문 한 단계 열림"]
   Reveal -->|묶은 가위 대 보| Win1["승 · 3번 유리창으로"]
   Timeout --> Lose
   Draw --> Continue{"최고층에 도착했나?<br/>1단계는 총 3판"}
