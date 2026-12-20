@@ -22,6 +22,6 @@ Last session: 2026-12-18 | Status: **active — 기획 확정, 만들기 대기*
 
 ## Context for Claude
 - `docs/PRD.md`가 판정·장면 전환의 단일 출처. 문서에 없는 규칙은 만들지 않는다.
-- 엘리베이터 최종 아트(기준 그림 → Blender → GLB)는 ② 그레이박스 뒤 어느 티켓에 둘지 아직 안 정했다.
+- 1단계 대결 UI, 공간·카메라 설계, 최종 3D 아트, 게임 연결 범위를 나눴다. UI는 PRD §6, 공간과 아트는 §14.1·§14.2를 따른다. 순서는 Linear를 본다.
 - 옛 구현은 2D 구조라 대부분 새로 쓴다. `cbRef` 패턴만 가져오고 `useGameState.ts`의 20% 랜덤 승리는 재사용 금지. README는 옛 동작 설명이라 코드와 함께 고친다.
 - Production: https://mirror-vn.vercel.app | 레포: yhyh6565/cctv-horror-game-fin
