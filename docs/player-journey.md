@@ -26,7 +26,7 @@ flowchart TD
   Lose --> Continue
   Continue -->|아직| Wait["손을 내려도 되는 대기<br/>선택: 제자리에서 둘러보기"]
   Wait -->|거울 시점 복귀| Prep
-  Continue -->|3판 모두 무승| Top["13번 · 1930819F<br/>거울 문이 끝까지 열림 → 2단계"]
+  Continue -->|3판 모두 무승| Top["13번 · 1930819F<br/>두 문의 직전 열림 폭 유지 → 2단계"]
   classDef ending fill:#642d31,color:#fff,stroke:#dc8688
   classDef next fill:#1e504f,color:#fff,stroke:#72beb8
   class Absent,Lost ending
