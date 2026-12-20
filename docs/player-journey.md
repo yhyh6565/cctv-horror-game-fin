@@ -11,10 +11,11 @@ flowchart TD
   Corridor --> Button{"혼자 움직이기 전<br/>층 버튼을 눌렀나?"}
   Button -->|예| Absent(["불참 엔딩"])
   Button -->|아니오| Prep["문이 닫히고 저절로 올라감<br/>1단계 · 판 시작"]
-  Prep --> Input["낼 수 고르기<br/>최대 10초 · 같은 수 1.5초 유지로 확정"]
+  Prep --> Input["낼 수 고르기<br/>최대 10초 · 같은 수 3초 유지로 조기 확정"]
   Input -->|5초까지 수 미확정| Warn["거울 손이 유리를 침 · 경고"]
-  Warn -->|남은 시간에 수 확정| Reveal
-  Warn -->|10초까지 수 미확정| Timeout["시간 초과 · 패"]
+  Warn -->|남은 시간에 같은 수 3초 유지| Reveal
+  Warn -->|10초 순간 유효한 수 인식| Reveal
+  Warn -->|10초 순간 유효한 수 없음| Timeout["시간 초과 · 패"]
   Input -->|수 확정| Reveal{"같은 박자로<br/>마지막 보에 두 손 공개"}
   Input -.->|감시 중 손 소실 5초| Lost(["점프스케어 엔딩"])
   Reveal -->|보 대 보| Draw["비김 · 층만 상승"]
