@@ -86,23 +86,23 @@ describe('§6 1단계', () => {
     expect([p.state.floor, p.state.doorStage]).toEqual([9, 2])
   })
 
-  it('§6 3판 무승 → 최고층 → 13번, 13번 진입 때 문 4단계 (§10)', () => {
+  it('§6 3판 무승 → 최고층 → 13번, 13번에서도 마지막 문 단계 유지 (§10)', () => {
     const p = new Play().toStage1().round1('rock').round1('paper').round1('scissors')
     expect(p.scene).toBe('no13')
     expect(p.state.floor).toBe(12)
-    expect(p.state.doorStage).toBe(4)
-    expect(p.effects.filter((e) => e.type === 'door').map((e) => (e.type === 'door' ? e.stage : -1))).toEqual([1, 2, 4])
+    expect(p.state.doorStage).toBe(2)
+    expect(p.effects.filter((e) => e.type === 'door').map((e) => (e.type === 'door' ? e.stage : -1))).toEqual([1, 2])
   })
 
-  it('§6 3패: 문 1·2·3단계 뒤 13번에서 4단계', () => {
+  it('§6 3패: 문 1·2·3단계 뒤 13번에서 3단계 유지', () => {
     const p = new Play().toStage1().round1('rock')
     p.round1('rock')
     p.round1('rock')
-    expect(p.effects.filter((e) => e.type === 'door').map((e) => (e.type === 'door' ? e.stage : -1))).toEqual([1, 2, 3, 4])
+    expect(p.effects.filter((e) => e.type === 'door').map((e) => (e.type === 'door' ? e.stage : -1))).toEqual([1, 2, 3])
   })
 
   it('§6 묶고 이기면 즉시 3번 → 10번 → 귀가 엔딩', () => {
-    const p = new Play().toStage1().round1('paper').pocket(2.5 * S).send({ type: 'round-call' })
+    const p = new Play().toStage1().round1('paper').send({ type: 'round-call' }).pocket(2.5 * S).wait(3 * S)
     expect(p.scene).toBe('no3')
     expect(p.state.origin).toBe(1)
     p.presented()
@@ -111,16 +111,18 @@ describe('§6 1단계', () => {
     expect(p.state.ending).toBe('end-home')
   })
 
-  it('§6 손가락 묶기는 처음부터 쓸 수 있다(첫 판 전)', () => {
-    const p = new Play().toStage1().pocket(3 * S).send({ type: 'round-call' })
+  it('§6 손가락 묶기는 첫 입력 창에서도 쓸 수 있다', () => {
+    const p = new Play().toStage1().send({ type: 'round-call' }).pocket(3 * S).wait(3 * S)
     expect(p.scene).toBe('no3')
     expect(p.state.rounds).toEqual([{ stage: 1, hand: 'scissors-bound', ghost: 'paper', action: 'bound-open', outcome: 'win' }])
   })
 
-  it('§6 판 신호 뒤 손 모양이 확정될 때 판정한다(그 전에는 기다림)', () => {
+  it('§6 판 신호 뒤 손 모양을 3초 유지할 때 판정한다', () => {
     const p = new Play().toStage1().show(null).send({ type: 'round-call' }).wait(1 * S)
     expect(p.state.rounds).toHaveLength(0)
-    p.show('rock')
+    p.show('rock').wait(2999)
+    expect(p.state.rounds).toHaveLength(0)
+    p.wait(1)
     expect(p.state.rounds.map((r) => r.outcome)).toEqual(['lose'])
   })
 
@@ -130,7 +132,7 @@ describe('§6 1단계', () => {
     p.wait(1)
     expect(p.effects.at(-1)).toEqual({ type: 'glass-bang', source: 'stage1-stall' })
     expect([p.scene, p.state.rounds.length, p.state.floor, p.state.doorStage]).toEqual(['stage1', 0, 1, 0])
-    p.show('paper')
+    p.show('paper').wait(3 * S)
     expect(p.state.rounds.at(-1)).toMatchObject({ hand: 'paper', outcome: 'draw' })
   })
 
@@ -158,7 +160,7 @@ describe('§6 1단계', () => {
   })
 
   it('§12.5 판 신호 때 손이 없으면 손 소실 5초 점프스케어가 5초 쾅보다 먼저', () => {
-    const p = new Play().toStage1().show('paper').hide().send({ type: 'round-call' }).wait(5 * S)
+    const p = new Play().toStage1().show('paper').send({ type: 'round-call' }).hide().wait(5 * S)
     expect(p.state.ending).toBe('end-jumpscare')
     expect(p.effects.some((e) => e.type === 'glass-bang')).toBe(false)
   })
@@ -184,30 +186,30 @@ describe('§6 1단계', () => {
 
 describe('§8 손가락 묶기', () => {
   it('§8 아래로 빠져 BIND_HIDE_S(2.5초) 뒤 돌아오면 묶인다', () => {
-    const p = new Play().toStage1().pocket(2.5 * S)
+    const p = new Play().toStage1().send({ type: 'round-call' }).pocket(2.5 * S)
     expect(p.state.bound).toBe(true)
     expect(p.effects.some((e) => e.type === 'bound')).toBe(true)
   })
 
   it('§8 그 전에 돌아오면 묶이지 않는다', () => {
-    const p = new Play().toStage1().pocket(2.4 * S)
+    const p = new Play().toStage1().send({ type: 'round-call' }).pocket(2.4 * S)
     expect(p.state.bound).toBe(false)
   })
 
   it('§8 다른 방향으로 사라지면 일반 손 소실이고 묶이지 않는다', () => {
-    const p = new Play().toStage1().show('paper').hide('other').wait(2.8 * S).show('scissors')
+    const p = new Play().toStage1().show('paper').send({ type: 'round-call' }).hide('other').wait(2.8 * S).show('scissors')
     expect(p.state.bound).toBe(false)
   })
 
   it('§8 묶은 뒤에는 모양 인식을 쓰지 않는다(바위로 읽혀도 묶인 가위), 묶음은 되돌리지 않는다', () => {
-    const p = new Play().toStage1().pocket(2.5 * S, 'rock').hide('bottom').wait(0.5 * S).show('paper')
+    const p = new Play().toStage1().send({ type: 'round-call' }).pocket(2.5 * S, 'rock').hide('bottom').wait(0.5 * S).show('paper')
     expect(p.state.bound).toBe(true)
-    p.send({ type: 'round-call' })
+    p.wait(3 * S)
     expect(p.scene).toBe('no3')
   })
 
   it('§8·§12.1 주머니 동작 중에도 손 소실 타이머가 돈다(5초면 점프스케어)', () => {
-    const p = new Play().toStage1().show('paper').hide('bottom').wait(5 * S)
+    const p = new Play().toStage1().show('paper').send({ type: 'round-call' }).hide('bottom').wait(5 * S)
     expect(p.state.ending).toBe('end-jumpscare')
   })
 
@@ -219,7 +221,7 @@ describe('§8 손가락 묶기', () => {
 
 describe('§12.1 손 소실', () => {
   it('§12.1 3초 경고, 5초 점프스케어 → 엔딩', () => {
-    const p = new Play().toStage1().show('paper').hide()
+    const p = new Play().toStage1().show('paper').send({ type: 'round-call' }).hide()
     p.wait(2999)
     expect(p.state.hand.lostWarned).toBe(false)
     p.wait(1)
@@ -231,7 +233,7 @@ describe('§12.1 손 소실', () => {
   })
 
   it('§11.1 공격 ①·§12.1 손 소실 4초(5초 직전)에 손톱 긁기 신호, 복귀하면 다시 센다', () => {
-    const p = new Play().toStage1().show('paper').hide().wait(3999)
+    const p = new Play().toStage1().show('paper').send({ type: 'round-call' }).hide().wait(3999)
     expect(p.effects.some((e) => e.type === 'hand-lost-scratch')).toBe(false)
     p.wait(1)
     expect(p.effects.at(-1)).toEqual({ type: 'hand-lost-scratch' })
@@ -241,14 +243,16 @@ describe('§12.1 손 소실', () => {
   })
 
   it('§12.1 손 복귀 → 경고 해제, 타이머 초기화', () => {
-    const p = new Play().toStage1().show('paper').hide().wait(4 * S).show('paper')
+    const p = new Play().toStage1().show('paper').send({ type: 'round-call' }).hide().wait(4 * S).show('paper')
     expect(p.effects.at(-1)).toEqual({ type: 'hand-lost-warning', on: false })
     p.hide().wait(4.9 * S)
     expect(p.scene).toBe('stage1')
   })
 
-  it('§12.1 1단계에 들어올 때 손이 없으면 그때부터 센다', () => {
+  it('§12.1 1단계 준비에는 소실을 세지 않고 수 고르기가 열리면 시작한다', () => {
     const p = new Play().toStage1().wait(5 * S)
+    expect(p.state.ending).toBe(null)
+    p.send({ type: 'round-call' }).wait(5 * S)
     expect(p.state.ending).toBe('end-jumpscare')
   })
 
@@ -257,17 +261,22 @@ describe('§12.1 손 소실', () => {
     expect(p.scene).toBe('ascend')
   })
 
-  it('§12.1 2단계 질문·독백 장면에서는 멈추고, 돌아오면 이어 센다', () => {
+  it('§12.1 2단계 질문·독백에서는 멈추고, 새 대결부터 소실만 다시 센다', () => {
     const p = new Play().toStage2()
     const beatAt = p.state.stage2.nextBeatAt!
     // 박자 0.5초 전에 숨김 → 상한 4초에 미응답(손 없는 시간 4.5초) → 질문
     p.sendAt(beatAt - 500, { type: 'hand', present: false, gesture: null }).sendAt(beatAt + 4 * S, { type: 'tick' })
     expect(p.scene).toBe('question')
     expect(p.state.hand.lostMs).toBe(4500)
-    p.wait(9 * S).send({ type: 'answer', choice: 'truth' }).wait(30 * S)
+    p.readyQuestion().wait(9 * S).send({ type: 'answer', choice: 'truth' }).wait(30 * S)
     expect(p.scene).toBe('realization')
     expect(p.state.hand.lostMs).toBe(4500)
-    p.presented().wait(499)
+    const rounds = p.state.rounds.slice()
+    p.presented()
+    expect(p.state.hand).toMatchObject({ lostMs: 0, lostWarned: false, lostScratched: false })
+    expect(p.state.stage2.misses).toBe(1)
+    expect(p.state.rounds).toEqual(rounds)
+    p.wait(4999)
     expect(p.state.ending).toBe(null)
     p.wait(1)
     expect(p.state.ending).toBe('end-jumpscare')
@@ -275,9 +284,9 @@ describe('§12.1 손 소실', () => {
 })
 
 describe('§7 2단계', () => {
-  it('§7·§10 13번 진입: 문 4단계, 연출 뒤 2단계, 첫 박자는 박자 간격 뒤', () => {
+  it('§7·§10 13번 진입: 마지막 문 폭 유지, 연출 뒤 2단계, 첫 박자는 박자 간격 뒤', () => {
     const p = new Play().toStage2()
-    expect(p.state.doorStage).toBe(4)
+    expect(p.state.doorStage).toBe(0)
     expect(p.state.stage2.nextBeatAt).toBe(p.state.sceneSince + 3 * S)
   })
 
@@ -307,7 +316,7 @@ describe('§7 2단계', () => {
 
   it('§7.1 패 뒤에는 연속 비김을 다시 센다', () => {
     const p = new Play().toStage2().show('paper').toNextBeat().toNextBeat().show('rock').toNextBeat()
-    p.send({ type: 'answer', choice: 'truth' }).presented()
+    p.readyQuestion().send({ type: 'answer', choice: 'truth' }).presented()
     expect(p.state.stage2.drawStreak).toBe(0)
     p.show('paper').toNextBeat().toNextBeat()
     expect(p.scene).toBe('stage2')
@@ -355,7 +364,7 @@ describe('§7 2단계', () => {
     expect(p.effects).toContainEqual({ type: 'beat-miss', count: 1 })
     expect(p.scene).toBe('question')
     expect(p.state.redLight).toBe(1)
-    p.send({ type: 'answer', choice: 'truth' }).presented().toNextBeat().wait(1500)
+    p.readyQuestion().send({ type: 'answer', choice: 'truth' }).presented().toNextBeat().wait(1500)
     expect(p.state.ending).toBe('end-death')
   })
 
@@ -381,7 +390,7 @@ describe('§19-12 같은 시각 마감', () => {
 
 describe('§7.2 귀신 질문', () => {
   it('§7.2 1·2번째 질문 진실 → 깨달음 독백 → 2단계', () => {
-    const p = new Play().toStage2().show('rock').toNextBeat().send({ type: 'answer', choice: 'truth' })
+    const p = new Play().toStage2().show('rock').toNextBeat().readyQuestion().send({ type: 'answer', choice: 'truth' })
     expect(p.scene).toBe('realization')
     p.presented()
     expect(p.scene).toBe('stage2')
@@ -389,19 +398,19 @@ describe('§7.2 귀신 질문', () => {
   })
 
   it('§7.2 거짓 대답 → 사망', () => {
-    const p = new Play().toStage2().show('rock').toNextBeat().send({ type: 'answer', choice: 'lie' })
+    const p = new Play().toStage2().show('rock').toNextBeat().readyQuestion().send({ type: 'answer', choice: 'lie' })
     expect(p.state.ending).toBe('end-death')
   })
 
   it('§7.2 2번째 질문 거짓 → 사망', () => {
-    const p = new Play().toStage2().show('rock').toNextBeat().send({ type: 'answer', choice: 'truth' }).presented().toNextBeat()
+    const p = new Play().toStage2().show('rock').toNextBeat().readyQuestion().send({ type: 'answer', choice: 'truth' }).presented().toNextBeat()
     expect(p.state.question?.id).toBe('birthday')
-    p.send({ type: 'answer', choice: 'lie' })
+    p.readyQuestion().send({ type: 'answer', choice: 'lie' })
     expect(p.state.ending).toBe('end-death')
   })
 
   it('§7.2 응답 제한 10초를 넘기면 사망', () => {
-    const p = new Play().toStage2().show('rock').toNextBeat().wait(9999)
+    const p = new Play().toStage2().show('rock').toNextBeat().readyQuestion().wait(9999)
     expect(p.scene).toBe('question')
     p.wait(1)
     expect(p.state.ending).toBe('end-death')
@@ -409,7 +418,7 @@ describe('§7.2 귀신 질문', () => {
 
   it('§7.2 마감 순간(정확히 10초)에 온 대답은 늦지 않았다 (§19-12)', () => {
     const p = new Play().toStage2().show('rock').toNextBeat()
-    p.sendAt(p.state.sceneSince + 10 * S, { type: 'answer', choice: 'truth' })
+    p.readyQuestion().sendAt(p.t + 10 * S, { type: 'answer', choice: 'truth' })
     expect(p.scene).toBe('realization')
   })
 
@@ -417,7 +426,7 @@ describe('§7.2 귀신 질문', () => {
     for (const choice of ['truth', 'lie'] as const) {
       const p = threeLosses()
       expect(p.state.question?.id).toBe('scared')
-      p.send({ type: 'answer', choice })
+      p.readyQuestion().send({ type: 'answer', choice })
       expect(p.scene).toBe('no99')
       p.presented()
       expect(p.state.ending).toBe('end-swapped')
@@ -425,7 +434,7 @@ describe('§7.2 귀신 질문', () => {
   })
 
   it('§7.2 세 번째 질문에 대답 안 하면 시간 초과 사망', () => {
-    const p = threeLosses().wait(10 * S)
+    const p = threeLosses().readyQuestion().wait(10 * S)
     expect(p.state.ending).toBe('end-death')
   })
 })
@@ -433,8 +442,8 @@ describe('§7.2 귀신 질문', () => {
 /** 2단계 3패(진실 대답 2회) → 세 번째 질문 */
 function threeLosses(): Play {
   const p = new Play().toStage2().show('rock')
-  p.toNextBeat().send({ type: 'answer', choice: 'truth' }).presented()
-  p.toNextBeat().send({ type: 'answer', choice: 'truth' }).presented()
+  p.toNextBeat().readyQuestion().send({ type: 'answer', choice: 'truth' }).presented()
+  p.toNextBeat().readyQuestion().send({ type: 'answer', choice: 'truth' }).presented()
   p.toNextBeat()
   return p
 }
@@ -442,7 +451,7 @@ function threeLosses(): Play {
 /** 2단계에서 대답 n번 뒤 묶고 이겨 11번까지 */
 function toHold(answers: 0 | 1 | 2): Play {
   const p = new Play().toStage2().show('rock')
-  for (let i = 0; i < answers; i++) p.toNextBeat().send({ type: 'answer', choice: 'truth' }).presented()
+  for (let i = 0; i < answers; i++) p.toNextBeat().readyQuestion().send({ type: 'answer', choice: 'truth' }).presented()
   p.pocket(2.5 * S).toNextBeat().presented()
   if (p.scene !== 'no11') throw new Error(p.scene)
   return p
@@ -576,12 +585,12 @@ describe('§16 엔딩 6개 경로', () => {
   it('§16 불참 · 귀가 · 탈출 · 뒤바뀜(질문·이탈) · 사망(거짓·초과·미응답) · 점프스케어', () => {
     const endings = {
       absent: new Play().toBoarding().send({ type: 'panel', floor: 2 }).wait(500).presented(),
-      home: new Play().toStage1().pocket(2.5 * S).send({ type: 'round-call' }).presented().presented(),
+      home: new Play().toStage1().send({ type: 'round-call' }).pocket(2.5 * S).wait(3 * S).presented().presented(),
       escape: toHold(2).send({ type: 'hold-button', inside: true }).wait(50 * S),
-      swappedByAnswer: threeLosses().send({ type: 'answer', choice: 'truth' }).presented(),
-      deathByLie: new Play().toStage2().show('rock').toNextBeat().send({ type: 'answer', choice: 'lie' }),
-      deathByTimeout: new Play().toStage2().show('rock').toNextBeat().wait(10 * S),
-      jumpscare: new Play().toStage1().wait(5 * S),
+      swappedByAnswer: threeLosses().readyQuestion().send({ type: 'answer', choice: 'truth' }).presented(),
+      deathByLie: new Play().toStage2().show('rock').toNextBeat().readyQuestion().send({ type: 'answer', choice: 'lie' }),
+      deathByTimeout: new Play().toStage2().show('rock').toNextBeat().readyQuestion().wait(10 * S),
+      jumpscare: new Play().toStage1().send({ type: 'round-call' }).wait(5 * S),
     }
     expect(Object.fromEntries(Object.entries(endings).map(([k, p]) => [k, p.state.ending]))).toEqual({
       absent: 'end-absent',
@@ -595,7 +604,7 @@ describe('§16 엔딩 6개 경로', () => {
   })
 
   it('§4 엔딩은 끝 상태: 뒤의 어떤 사건도 상태를 바꾸지 않는다', () => {
-    const p = new Play().toStage1().wait(5 * S)
+    const p = new Play().toStage1().send({ type: 'round-call' }).wait(5 * S)
     const frozen = p.state
     const after = p
       .wait(10 * S)

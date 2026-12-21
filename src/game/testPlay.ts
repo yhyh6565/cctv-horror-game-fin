@@ -1,6 +1,6 @@
 // 테스트용 진행 도우미: 시각을 들고 사건을 보내며 신호를 모은다. 앱 코드에서 쓰지 않는다.
 import { createGame, step, type Effect, type GameEvent, type GameState } from './engine'
-import { PANEL_WINDOW_S } from './config'
+import { PANEL_WINDOW_S, STAGE1_HOLD_S } from './config'
 import type { Gesture } from './rules'
 import type { SceneId } from './transitions'
 
@@ -26,9 +26,14 @@ export class Play {
   }
 
   sendAt(t: number, ev: EventNoT): this {
-    const full = { ...ev, t } as GameEvent
-    this.events.push(full)
-    const r = step(this.state, full)
+    return this.sendTogether(t, ev)
+  }
+
+  /** 같은 시각을 공유하는 입력·tick을 한 번에 확정한다. */
+  sendTogether(t: number, ...events: EventNoT[]): this {
+    const batch: GameEvent[] = events.map(ev => ({ ...ev, t }))
+    this.events.push(...batch)
+    const r = step(this.state, batch)
     this.state = r.state
     this.effects.push(...r.effects)
     return this
@@ -51,6 +56,10 @@ export class Play {
     return this.send({ type: 'presented' })
   }
 
+  readyQuestion(): this {
+    return this.send({ type: 'question-ready' })
+  }
+
   /** 경고 → 캘리브레이션 → 복도 → 탑승 */
   toBoarding(): this {
     return this.send({ type: 'warning-ack' }).send({ type: 'calibrated', scissors: 'index-middle' }).presented()
@@ -63,15 +72,15 @@ export class Play {
     return this
   }
 
-  /** 1단계 판 하나: 손 모양을 보이고 판 신호 */
+  /** 1단계 판 하나: 손 모양을 보이고 3초 유지 */
   round1(gesture: Gesture): this {
-    return this.show(gesture).send({ type: 'round-call' })
+    return this.sendTogether(this.t, { type: 'hand', present: true, gesture }, { type: 'round-call' }).wait(STAGE1_HOLD_S * 1000)
   }
 
   /** 주머니 동작으로 손가락 묶기(§8): 보이던 손이 아래로 빠졌다가 ms 뒤 돌아옴 */
   pocket(ms: number, gestureOnReturn: Gesture | null = 'scissors'): this {
-    if (!this.state.hand.present) this.show('paper')
-    return this.hide('bottom').wait(ms).show(gestureOnReturn)
+    if (!this.state.hand.present) this.show('paper').wait(1)
+    return this.hide('bottom').sendAt(this.t + ms, { type: 'hand', present: true, gesture: gestureOnReturn })
   }
 
   /** 1단계 3판 무승 → 13번 → 2단계 */

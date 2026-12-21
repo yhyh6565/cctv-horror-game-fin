@@ -71,8 +71,8 @@ export function questionAfterLoss(losses: number): GhostQuestion {
   return q
 }
 
-/** 문 단계(§10): 0 닫힘 ~ 4 다 열림. 1단계 동안 = 패 수, 13번 진입 = 4 */
-export const DOOR_STAGE_OPEN = 4
-export function doorStageForStage1Losses(losses: number): number {
-  return Math.min(losses, DOOR_STAGE_OPEN - 1)
+export type DuelDoorStage = 0 | 1 | 2 | 3
+/** 실제 문·거울 문은 §10의 0~3단계를 함께 쓰고 13번에서도 마지막 폭을 유지한다. */
+export function doorStageForStage1Losses(losses: number): DuelDoorStage {
+  return Math.max(0, Math.min(losses, 3)) as DuelDoorStage
 }

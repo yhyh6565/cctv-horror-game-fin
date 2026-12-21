@@ -34,6 +34,7 @@ function randomEvents(seed: number, n = 400): GameEvent[] {
     else if (k < 0.15) ev = { type: 'warning-ack', t }
     else if (k < 0.18) ev = { type: 'calibrated', t, scissors: pick(['thumb-index', 'index-middle'] as const) }
     else if (k < 0.45) ev = { type: 'hand', t, present: r() < 0.8, gesture: pick(GESTURES), exit: pick(['bottom', 'other'] as const) }
+    else if (k < 0.49) ev = { type: 'question-ready', t }
     else if (k < 0.55) ev = { type: 'round-call', t }
     else if (k < 0.62) ev = { type: 'answer', t, choice: r() < 0.85 ? 'truth' : 'lie' }
     else if (k < 0.72) ev = { type: 'hold-button', t, inside: r() < 0.75 }
@@ -134,11 +135,11 @@ describe('불변식 (시드 300개 × 사건 400개)', () => {
     }
   })
 
-  it('상태 값 범위: 문 0~4, 붉은 빛 0~3, 대답 0~2, 11번 이탈 0~3', () => {
+  it('상태 값 범위: 문 0~3, 붉은 빛 0~3, 대답 0~2, 11번 이탈 0~3', () => {
     for (const seed of SEEDS) {
       const { state: s } = run(randomEvents(seed))
       expect(s.doorStage).toBeGreaterThanOrEqual(0)
-      expect(s.doorStage).toBeLessThanOrEqual(4)
+      expect(s.doorStage).toBeLessThanOrEqual(3)
       expect(s.redLight).toBeLessThanOrEqual(3)
       expect(s.answers).toBeLessThanOrEqual(2)
       expect(s.hold.drops).toBeLessThanOrEqual(3)
