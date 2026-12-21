@@ -3,11 +3,11 @@ import { useGLTF, useTexture } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import * as THREE from 'three'
+import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { ANGLE_SMOOTHING, FIST_DEG, GHOST_LOOK, THUMB_FIST_FRAMES } from './config'
 import { makeCutMaterial, makeSkinMaterial, type Knuckle } from './ghostSkin'
-import { FINGERS, type Finger } from './landmarks'
-import { MIRROR } from './handSpace'
-import type { SharedPose } from './SpikeApp'
+import { FINGERS, type Finger, type ScissorsKind } from './landmarks'
+import { MIRROR, type SharedPose } from './handSpace'
 
 export const GHOST_URL = '/models/ghost-hand.glb'
 
@@ -46,8 +46,13 @@ function thumbFistLocals(scene: THREE.Object3D, restNail: THREE.Vector3): THREE.
 const THUMB_REST_NAIL = new THREE.Vector3(0.718, -0.435, -0.544)
 
 
-export function GhostHand({ pose, onPalmLen }: { pose: RefObject<SharedPose>; onPalmLen: (m: number) => void }) {
-  const { scene } = useGLTF(GHOST_URL)
+export function GhostHand({ pose, onPalmLen, binding, onLandmarks, paused }: {
+  pose: RefObject<SharedPose>; onPalmLen: (m: number) => void; binding?: ScissorsKind | null
+  onLandmarks?: (points: THREE.Vector3[] | null) => void
+  paused?: () => boolean
+}) {
+  const model = useGLTF(GHOST_URL)
+  const scene = useMemo(() => clone(model.scene), [model])
   // 피부 결(데이터 텍스처, 색 공간 없음). 쉬는 자세 좌표로 세 방향 투영하므로 반복 타일로 둔다
   const detail = useTexture(GHOST_LOOK.detailUrl, (t) => {
     t.wrapS = t.wrapT = THREE.RepeatWrapping
@@ -90,6 +95,7 @@ export function GhostHand({ pose, onPalmLen }: { pose: RefObject<SharedPose>; on
         knuckles.push({ pos, dir: child.getWorldPosition(new THREE.Vector3()).sub(pos).normalize() })
       }
     }
+    const materials = new Map<THREE.SkinnedMesh, THREE.Material>()
     scene.traverse((o) => {
       const m = o as THREE.SkinnedMesh
       if (!m.isSkinnedMesh) return
@@ -101,28 +107,49 @@ export function GhostHand({ pose, onPalmLen }: { pose: RefObject<SharedPose>; on
         const { center, radius } = m.geometry.boundingSphere!
         m.material = makeCutMaterial(center.clone(), radius)
       }
-      if (m.material !== old) old.dispose()
+      if (m.material !== old) materials.set(m, old)
+    })
+    return () => materials.forEach((old, mesh) => {
+      (mesh.material as THREE.Material).dispose()
+      mesh.material = old
     })
   }, [scene, onPalmLen, detail])
 
   const q = useMemo(() => new THREE.Quaternion(), [])
   const root = useRef<THREE.Group>(null)
+  const pen = useRef<THREE.Mesh>(null)
+  const penAxis = useMemo(() => ({
+    a: new THREE.Vector3(), b: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0),
+  }), [])
+  const frameBones = useMemo(() => [
+    scene.getObjectByName('r_wrist')!,
+    ...FINGERS.flatMap(f => joints[f].map(j => j.bone).concat(
+      joints[f][2].bone.children.filter((child): child is THREE.Bone => (child as THREE.Bone).isBone),
+    )),
+  ], [joints, scene])
+  const framePoints = useMemo(() => frameBones.map(() => new THREE.Vector3()), [frameBones])
 
   useFrame(() => {
-    const { holo: hw, ghost } = pose.current
+    if (paused?.()) return
+    const { holo, ghostHand, ghost } = pose.current
+    const hw = ghostHand === undefined ? holo : ghostHand
     const g = root.current
     if (!g) return
+    const firstVisible = !g.visible
     g.visible = !!hw
-    if (!hw || !ghost) return
+    if (!hw || !ghost) {
+      onLandmarks?.(null)
+      return
+    }
     // 거울상(행렬식 -1)은 위치·회전·크기로 못 나누므로 행렬을 직접 넣는다
-    if (!ghost.freezePose) {
+    if (!ghost.freezePose || firstVisible) {
       g.matrix.multiplyMatrices(MIRROR, hw.basis)
       g.matrixWorldNeedsUpdate = true
     }
     const { base, tremble } = ghost
     for (const f of FINGERS) {
       joints[f].forEach((j, i) => {
-        j.smoothed += (base[f][i] - j.smoothed) * ANGLE_SMOOTHING
+        j.smoothed += (base[f][i] - j.smoothed) * (pose.current.snapGhost ? 1 : ANGLE_SMOOTHING)
         if (j.fist) {
           // 엄지: 쉬는 자세 → 주먹 자세 사이를 접은 정도만큼, 떨림은 굽힘 축으로 더한다
           const t = THREE.MathUtils.clamp(j.smoothed / FIST_DEG.thumb[i], 0, 1)
@@ -135,14 +162,27 @@ export function GhostHand({ pose, onPalmLen }: { pose: RefObject<SharedPose>; on
         j.bone.quaternion.copy(j.rest).multiply(q)
       })
     }
+    if (binding && pen.current) {
+      const { a, b, up } = penAxis
+      const other = binding === 'thumb-index' ? joints.thumb[2] : joints.middle[1]
+      g.worldToLocal(joints.index[1].bone.getWorldPosition(a))
+      g.worldToLocal(other.bone.getWorldPosition(b))
+      pen.current.position.copy(a).lerp(b, 0.5)
+      pen.current.quaternion.setFromUnitVectors(up, b.sub(a).normalize())
+    }
+    if (onLandmarks) {
+      frameBones.forEach((bone, i) => bone.getWorldPosition(framePoints[i]))
+      onLandmarks(framePoints)
+    }
   })
 
   return (
-    <group ref={root} matrixAutoUpdate={false}>
+    <group ref={root} matrixAutoUpdate={false} visible={false}>
       <primitive object={scene} />
+      {binding && <mesh ref={pen}>
+        <cylinderGeometry args={[0.0035, 0.0035, 0.112, 8]} />
+        <meshStandardMaterial color="#877451" roughness={0.62} />
+      </mesh>}
     </group>
   )
 }
-
-useGLTF.preload(GHOST_URL)
-useTexture.preload(GHOST_LOOK.detailUrl)

@@ -3,6 +3,17 @@
 import * as THREE from 'three'
 import { CAMERA_FOV_DEG, CAMERA_Z, GLASS_Z, HOLO_FAR_GAP_M, HOLO_NEAR_GAP_M, PALM_IMG_FAR, PALM_IMG_NEAR } from './config'
 import { palmLength2D, toMetric, type Handedness, type Landmark } from './landmarks'
+import type { GhostOutput } from './ghostRule'
+
+/** 렌더 루프가 프레임마다 쓰고 읽는 값. 3D 입력과 모델이 같은 손 크기를 쓴다. */
+export interface SharedPose {
+  holo: HandWorld | null
+  ghostHand?: HandWorld | null
+  ghost: GhostOutput | null
+  snapGhost?: boolean
+  raw: import('./landmarks').Gesture
+  palmLen: number
+}
 
 export interface HandWorld {
   points: THREE.Vector3[]

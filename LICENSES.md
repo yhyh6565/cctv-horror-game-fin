@@ -4,7 +4,8 @@
 
 | 이름 | 버전 | 쓰는 곳 | 라이선스 | 출처 | 딸려 온 파일 | 확인 |
 |---|---|---|---|---|---|---|
-| three | 0.187.0 | 3D 엔진 (`spikes/mirror`, `src/spikes/hand`) | MIT | https://github.com/mrdoob/three.js (npm `license` 필드, `node_modules/three/LICENSE`) | `examples/` 아래 텍스처·모델은 가져오지 않는다. 코어(`three`)만 import | 2026-12-18 |
+| three | 0.187.0 | 3D 엔진과 사각 면광원 (`spikes/mirror`, `src/spikes/hand`, `src/components/space`) | MIT | https://github.com/mrdoob/three.js (npm `license` 필드, `node_modules/three/LICENSE`) | 엘리베이터 형광등은 공식 `RectAreaLightUniformsLib`를 사용한다. 내장 LTC 데이터 고지는 아래에 있다. | 2026-12-20 |
+| RectAreaLight LTC 데이터 | three 0.187.0에 포함 | 형광등 면광원 브러시 금속 반사 | 원 프로젝트 재배포 조건 | [Heitz 외, *Real-Time Polygonal-Light Shading with Linearly Transformed Cosines*](https://eheitzresearch.wordpress.com/415-2/), [원본 LICENSE](https://github.com/selfshadow/ltc_code/blob/master/LICENSE) | 내장 lookup table. [배포용 라이선스 사본](public/licenses/three-rect-area-ltc.txt) | 2026-12-20 |
 | @react-three/fiber | 9.8.2 | React용 three (`spikes/mirror`, `src/spikes/hand`) | MIT | https://github.com/pmndrs/react-three-fiber (npm `license` 필드) | 없음 | 2026-12-18 |
 | @react-three/drei | 10.7.9 | GLB 불러오기·유리 투과·Environment/Lightformer (`src/spikes/hand`) | MIT | https://github.com/pmndrs/drei (npm `license` 필드, `node_modules/@react-three/drei/LICENSE`) | 환경맵 preset(외부 HDR 내려받기)은 쓰지 않는다. Lightformer는 코드로 만든 판 | 2026-12-18 |
 | @mediapipe/hands | 0.4.1675469240 | 웹캠 손 21점 인식 (`src/spikes/hand`) | Apache-2.0 | https://github.com/google/mediapipe (npm `license` 필드) | 패키지 안 모델 `hand_landmark_*.tflite`·wasm — 같은 패키지 라이선스로 받는다 | 2026-12-18 |
@@ -15,6 +16,20 @@
 | postprocessing | 6.39.6 | 블룸·그레인·비네트·톤 매핑 (`spikes/mirror`) | Zlib | https://github.com/pmndrs/postprocessing (`node_modules/postprocessing/LICENSE.md`) | 이미지 파일 없음(`build/`만) | 2026-12-18 |
 
 거울 스파이크의 그레이박스는 코드로 만든 기본 도형뿐이고 외부 에셋이 없다. 바닥의 붉은 빛 무늬는 실행 중에 캔버스로 그린다.
+
+## 엘리베이터 아트 시안 — `public/textures/elevator/`
+
+아래 파일은 공식 1K JPG를 WebP 품질 85로 변환한 것이다. 2026-12-20에 [ambientCG](https://docs.ambientcg.com/license/)와 [Poly Haven](https://polyhaven.com/license)의 CC0 1.0 표시를 확인했다. 장면은 이 로컬 파일로 렌더링한다.
+
+| 원본 | 사용 채널 | 변환 파일 |
+|---|---|---|
+| [Metal009](https://ambientcg.com/view?id=Metal009) | Color, NormalGL, Roughness | `metal009-{color,normal,rough}.webp` |
+| [Concrete034](https://ambientcg.com/view?id=Concrete034) | Color, NormalGL | `concrete034-{color,normal}.webp` |
+| [Concrete046](https://ambientcg.com/view?id=Concrete046) | Color, NormalGL | `concrete046-{color,normal}.webp` |
+| [Rubber Tiles](https://polyhaven.com/a/rubber_tiles), Amal Kumar | Diffuse, nor_gl, Rough | `rubber-tiles-{color,normal,rough}.webp` |
+| [Fingerprints002](https://ambientcg.com/view?id=Fingerprints002) | `Fingerprints002_1K-JPG_Opacity.jpg` | `fingerprints002-mask.webp` |
+
+Color와 Diffuse는 sRGB로 읽는다. 노멀·거칠기·불투명도는 색 보정 없이 읽는다. 거울은 Fingerprints002의 회색 Opacity 맵 일부를 가장자리와 손 높이에 배치해 유리의 `alphaMap`을 만든다. 접촉 그림자, 미세 마모, 닦은 자국과 가상 호수판은 코드에서 그린다. 원본 ZIP의 다른 포맷·프리뷰·맵은 제외했다. 기준 그림은 내부 참고, 손 자리 시연은 아래에 기록된 기존 손 GLB를 쓴다.
 
 ## 귀신 손 모델 — `public/models/ghost-hand.glb`
 

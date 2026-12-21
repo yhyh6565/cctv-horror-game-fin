@@ -4,7 +4,7 @@ import { useMemo, useRef, type RefObject } from 'react'
 import * as THREE from 'three'
 import { GESTURE_COLOR } from './config'
 import { HAND_EDGES } from './landmarks'
-import type { SharedPose } from './SpikeApp'
+import type { SharedPose } from './handSpace'
 
 export function HologramHand({ pose }: { pose: RefObject<SharedPose> }) {
   const lineGeo = useMemo(() => {
