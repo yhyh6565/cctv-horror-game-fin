@@ -167,7 +167,7 @@
 
 ## 15. 타이밍
 
-[판정 시계](player-journey.md#clock)와 장면별 전환을 따른다.
+[판정 시계](player-journey.md#clock)와 [준비·접촉·세 박자 실기 시험 기준](player-journey.md#duel-time)을 따른다. 준비는 판 시작부터, 붙잡힘은 손바닥이 맞닿은 순간부터 잰다.
 
 ## 16. 엔딩
 
