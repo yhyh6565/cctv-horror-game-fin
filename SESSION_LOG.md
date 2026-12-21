@@ -2,6 +2,10 @@
 
 <!-- Append new entries at the top. Format: ## YYYY-MM-DD -->
 
+## 2026-12-21 · #401 대결과 귀환 설계
+
+세 박자·접촉과 객실 문답으로 개정. 이전 기획과 구현 인계 전문은 docs/outdated-2026-12-21.md에 보존했다. 버티기와 엔딩 연출 논의 중이며 게임 구현은 정지 상태다.
+
 ## 2026-12-18
 **Done:**
 - PRD를 3D 재설계판으로 전면 재작성(`docs/PRD.md`), 이전 판 기록 `docs/PRD-history.md` 신설, scenario.md 원문 문장 제거·손 기준으로 수정, CLAUDE.md "No Three.js" 해제

@@ -1,10 +1,10 @@
 # mirror-vn — HANDOFF
 
-Last session: 2026-12-21 | Status: **active — 전체 설계 반영, 04A·04C 로컬 시안** | Branch: main (문서)
+Last session: 2026-12-21 | Status: **active — 대결·거울 문답 개정, 구현 중지** | Branch: main (문서)
 
 ## Where we left off
 
-Orca #401 e12368로 첫 실행부터 여섯 엔딩·크레딧·재시도까지 [플레이 설계](docs/player-journey.md)를 [PRD](docs/PRD.md)에 연결했다. [구현 인계](docs/implementation-guide.md)에 코드 경계와 회귀 검증을 정리했다. 04A·04C는 로컬 워크트리에 있고, 실제 손과 소리를 켠 정상 속도 완주 검증이 남았다.
+Orca #401에서 첫 실행부터 여섯 엔딩·크레딧·재시도까지 [플레이 설계](docs/player-journey.md)를 [PRD](docs/PRD.md)에 연결했다. [구현 인계](docs/implementation-guide.md)에 코드 경계와 회귀 검증을 정리했다. 04A·04C는 로컬 워크트리에 있고, 실제 손과 소리를 켠 정상 속도 완주 검증이 남았다.
 
 손·거울 실험은 main 반영(PR #7·#8). YEO-2711 외형은 승인된 CC0 피부와 손목 6cm를 기준으로 하며, 근접 디테일은 YEO-2712에서 확인한다([PRD §11](docs/PRD.md#11-손)).
 
@@ -14,7 +14,7 @@ Linear [YEO-2700](https://linear.app/yeonhee-do/issue/YEO-2700)의 담당 티켓
 
 ## Open decisions
 
-[실기 시험값](docs/player-journey.md#open)과 [플레이 확인 기준](docs/implementation-guide.md#review)을 따른다.
+버티기 시간·사건과 엔딩별 컷은 #401에서 논의한다. 주먹 인식과 박자 길이, 붙잡힘 한도, 준비 시간 내 주먹 미인식·마지막 수 미검출·탈출 동시 판정은 확정 후 설계에 넣는다. [개정 전 문서](docs/outdated-2026-12-21.md)는 구현 기준에서 제외한다. 중단한 3차 시안은 재개 승인 전까지 보존한다.
 
 ## 사람 몫
 - 없음

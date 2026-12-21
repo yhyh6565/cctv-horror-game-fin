@@ -6,10 +6,10 @@
 |---|---|
 | 로딩·경고·장치·손 확인 | [준비와 복구](player-journey.md#access) |
 | 복도·탑승·자동 상승 | [호출과 탑승](player-journey.md#ride) |
-| 첫 신호·수 공개·첫 패배 독백 | [1단계](player-journey.md#first), [방과 독백](player-journey.md#room) |
-| 최고층·5초 대결·귀신 질문 | [13번과 2단계](player-journey.md#second), [질문과 깨달음](player-journey.md#question) |
-| 유리창·계단·버티기 | [3·10번](player-journey.md#glass), [11번](player-journey.md#hold) |
-| 결말과 다시 하기 | [99번과 여섯 결말](player-journey.md#ends), [엔딩 이후](player-journey.md#retry) |
+| 주먹 준비·세 박자·결과 독백 | [대결](player-journey.md#first), [방 변화](player-journey.md#room) |
+| 이상층·귀신의 핏글씨 | [2라운드](player-journey.md#second), [응답](player-journey.md#question) |
+| 승리와 귀환 | [경로](player-journey.md#routes), [객실 거울](player-journey.md#glass), [버티기](player-journey.md#hold) |
+| 결말과 재시도 | [여섯 결말](player-journey.md#ends), [엔딩 이후](player-journey.md#retry) |
 
 ## 복도 수리 안내문
 
