@@ -389,7 +389,7 @@ export function StageGame({ onRetry, visit }: { onRetry: () => void; visit: Visi
             onError={failSpace} onDoorPan={sound.setDoorPan} onRendererReady={setRendererReady} />
         </SpaceBoundary>
       </div>
-      {view === 'corridor' && <div className="stage-caption">
+      {view === 'corridor' && (player.calledLiftAt === null || !player.actualDoor || visit.boarded) && <div className="stage-caption">
         {player.calledLiftAt === null ? <>
           <p><i>전기는 아직 들어온다.</i></p>
           <button className="stage-button" onClick={() => player.callLift()}>엘리베이터 부르기</button>

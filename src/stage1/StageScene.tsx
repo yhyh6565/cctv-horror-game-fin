@@ -157,7 +157,7 @@ function RepairNotice() {
     return map
   }, [])
   useEffect(() => () => texture.dispose(), [texture])
-  return <mesh name="repair-notice" position={[-0.605, 1.55, CORRIDOR.landingZ - 0.014]}
+  return <mesh name="repair-notice" position={[CORRIDOR.call.position[0], 1.55, CORRIDOR.landingZ - 0.014]}
     rotation={[0, Math.PI, -0.035]}>
     <planeGeometry args={[0.205, 0.247]} />
     <meshStandardMaterial map={texture} emissiveMap={texture} emissive="#777264" emissiveIntensity={0.5} />
