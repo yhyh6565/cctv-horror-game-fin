@@ -7,7 +7,7 @@
 | 로딩·경고·장치·손 확인 | [준비와 복구](player-journey.md#access) |
 | 복도·탑승·자동 상승 | [호출과 탑승](player-journey.md#ride) |
 | 첫 신호·수 공개·첫 패배 독백 | [1단계](player-journey.md#first), [방과 독백](player-journey.md#room) |
-| 최고층·박자·귀신 질문 | [13번과 박자](player-journey.md#second), [질문과 깨달음](player-journey.md#question) |
+| 최고층·5초 대결·귀신 질문 | [13번과 2단계](player-journey.md#second), [질문과 깨달음](player-journey.md#question) |
 | 유리창·계단·버티기 | [3·10번](player-journey.md#glass), [11번](player-journey.md#hold) |
 | 결말과 다시 하기 | [99번과 여섯 결말](player-journey.md#ends), [엔딩 이후](player-journey.md#retry) |
 
