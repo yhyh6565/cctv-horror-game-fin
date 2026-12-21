@@ -17,6 +17,8 @@ export const DEAD_ABS_CAP_S = 4.0
 export const QUESTION_TIMEOUT_S = 10.0
 /** 1단계 판 수 (§6) */
 export const STAGE1_ROUNDS = 3
+/** §12.5: 입력 창 안에서 같은 수를 유지해 확정하는 시간 */
+export const STAGE1_HOLD_S = 3.0
 /** 탑승 뒤 혼자 움직이기까지, 층 버튼이 눌리는 시간 (§4.1) — (제안) §19-11 */
 export const PANEL_WINDOW_S = 5.0
 /** 검지 끝이 버튼에 머물러야 눌리는 시간 (§4.1) — (제안) §19-11 */

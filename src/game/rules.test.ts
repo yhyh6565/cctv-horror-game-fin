@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as config from './config'
-import { DOOR_STAGE_OPEN, doorStageForStage1Losses, GHOST_IDLE, GHOST_QUESTIONS, GHOST_RULE, judgeRound, questionAfterLoss } from './rules'
+import { doorStageForStage1Losses, GHOST_IDLE, GHOST_QUESTIONS, GHOST_RULE, judgeRound, questionAfterLoss } from './rules'
 
 describe('§5 귀신 손 규칙 표', () => {
   it('§5-보: 그대로 따라 한다 → 비김', () => {
@@ -49,9 +49,9 @@ describe('§7.2 귀신 질문 표', () => {
 })
 
 describe('§10 문 단계', () => {
-  it('§10 1단계 동안 단계 = 패 수, 다 열림은 4', () => {
+  it('§10 두 문의 대결 단계는 0~3', () => {
     expect([0, 1, 2, 3].map(doorStageForStage1Losses)).toEqual([0, 1, 2, 3])
-    expect(DOOR_STAGE_OPEN).toBe(4)
+    expect(doorStageForStage1Losses(4)).toBe(3)
   })
 })
 
@@ -71,6 +71,7 @@ describe('§15 조정값', () => {
       DEAD_ABS_CAP_S: 4.0,
       QUESTION_TIMEOUT_S: 10.0,
       STAGE1_ROUNDS: 3,
+      STAGE1_HOLD_S: 3.0,
       STAGE1_STALL_WARN_S: 5.0,
       STAGE1_STALL_LOSE_S: 10.0,
       PANEL_WINDOW_S: 5.0,
