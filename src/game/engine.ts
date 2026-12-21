@@ -121,7 +121,7 @@ export interface GameState {
   hold: {
     requiredMs: number
     heldMs: number
-    /** 현재 접촉을 유지하면 목표를 채우는 절대 시각. 잠정 이탈 중에는 null. */
+    /** 접촉의 절대 마감. 잠정 이탈 동안 보존하고 유효 이탈이 확정되면 비운다. */
     completeAt: number | null
     inside: boolean
     /** 손끝이 버튼 밖에 있기 시작한 시각(장면 시작부터 안 댄 경우 포함). 안에 있으면 null */
@@ -320,7 +320,7 @@ function timers(s: GameState): { kind: TimerKind; at: number }[] {
       break
     case 'no11': {
       const hd = s.hold
-      if (hd.completeAt !== null) out.push({ kind: 'hold-complete', at: hd.completeAt })
+      if (hd.inside && hd.completeAt !== null) out.push({ kind: 'hold-complete', at: hd.completeAt })
       else if (hd.outsideSince !== null) {
         // 그레이스 안의 이탈 시간은 세지 않는다
         const from = Math.max(hd.outsideSince, s.sceneSince + HOLD_TRANSITION_GRACE_S * S)
@@ -350,7 +350,9 @@ function advance(s: GameState, t: number, fx: Effect[], allowedAtT = TIMER_ORDER
 /** 중간 프레임 수와 무관하도록 고정된 시작점·마감으로 경과를 계산한다. */
 function flow(s: GameState, to: number): void {
   if (s.hand.lostSince !== null) s.hand.lostMs = to - s.hand.lostSince
-  if (s.scene === 'no11' && s.hold.completeAt !== null) s.hold.heldMs = s.hold.requiredMs - (s.hold.completeAt - to)
+  if (s.scene === 'no11' && s.hold.inside && s.hold.completeAt !== null) {
+    s.hold.heldMs = s.hold.requiredMs - (s.hold.completeAt - to)
+  }
   s.t = to
 }
 
@@ -393,6 +395,7 @@ function fire(s: GameState, kind: TimerKind, fx: Effect[]): void {
       break
     case 'hold-drop':
       s.hold.dropCounted = true
+      s.hold.completeAt = null
       holdDrop(s, fx)
       break
     case 'hold-away-bang':
@@ -433,12 +436,18 @@ function handleInputs(s: GameState, events: readonly GameEvent[], scene: SceneId
       inputs.set(event.type, event)
     }
   }
+  // 2단계 감시가 열리는 정각의 손 표본도 새 대결에 속한다.
+  const opensStage2 = inputs.has('presented') && findTransition(s.scene, 'presented') === 'stage2'
   for (const type of INPUT_ORDER) {
     const event = inputs.get(type)
-    if (!event || s.ending) continue
+    if (!event || s.ending || type === 'hand' && opensStage2) continue
     // 물리 손 상태는 계속 갱신하되, 새 장면·새 판에 직전 창의 선택이 넘어가지 않게 한다.
     if (type !== 'hand' && (s.scene !== scene || type === 'round-call' && roundWasOpen)) continue
     handle(s, event, fx)
+    if (type === 'presented' && opensStage2) {
+      const hand = inputs.get('hand')
+      if (hand) handle(s, hand, fx)
+    }
   }
 }
 
@@ -658,12 +667,12 @@ function onHoldButton(s: GameState, inside: boolean): void {
   if (inside === hd.inside) return
   hd.inside = inside
   if (inside) {
-    // 무시할 만큼 짧은 이탈은 버틴 것으로 센다
-    if (hd.outsideSince !== null && !hd.dropCounted) hd.heldMs += s.t - hd.outsideSince
+    // 짧은 이탈의 마감은 유지하되, 밖에 있는 동안 지났으면 복귀 순간에 완료한다.
+    hd.completeAt = hd.completeAt === null
+      ? s.t + Math.max(0, hd.requiredMs - hd.heldMs)
+      : Math.max(s.t, hd.completeAt)
     hd.outsideSince = null
-    hd.completeAt = s.t + Math.max(0, hd.requiredMs - hd.heldMs)
   } else {
-    hd.completeAt = null
     hd.outsideSince = s.t
     hd.dropCounted = false
     hd.awayBangs = 0

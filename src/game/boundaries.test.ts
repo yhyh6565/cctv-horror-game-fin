@@ -196,6 +196,30 @@ describe('탑승과 1단계 입력 창', () => {
 })
 
 describe('2단계 박자와 질문', () => {
+  describe.each(['no13', 'realization'] as const)('%s에서 2단계 시작', (scene) => {
+    it.each([-1, 0, 1])('시작 기준 %ims 하단 이탈부터 복귀·첫 박자까지 판정한다', (offset) => {
+      const p = new Play().toStage1().round1('paper').round1('paper').round1('paper')
+      if (scene === 'realization') {
+        p.presented().show('rock').toNextBeat().readyQuestion().send({ type: 'answer', choice: 'truth' })
+      }
+      expect(p.scene).toBe(scene)
+      const start = 25_000
+      const exit = { type: 'hand', present: false, gesture: null, exit: 'bottom' } as const
+      let state = p.state
+      if (offset < 0) state = atBoundary(state, start + offset, exit).state
+      const opening = atBoundary(state, start, { type: 'presented' }, ...(offset === 0 ? [exit] : []))
+      expect(opening.state.scene).toBe('stage2')
+      state = offset > 0 ? atBoundary(opening.state, start + offset, exit).state : opening.state
+      const returned = atBoundary(state, start + offset + 2500, { type: 'hand', present: true, gesture: 'rock' })
+      expect(returned.effects.filter(e => e.type === 'bound')).toHaveLength(offset < 0 ? 0 : 1)
+      const judged = atBoundary(returned.state, start + 3000)
+      expect(judged.state.scene).toBe(offset < 0 ? 'question' : 'no3')
+      expect(judged.state.rounds.at(-1)).toMatchObject(offset < 0
+        ? { hand: 'rock', outcome: 'lose' }
+        : { hand: 'scissors-bound', outcome: 'win' })
+    })
+  })
+
   it('박자 정각에는 마지막 손 표본만 쓰고 같은 묶음의 선택으로 새 질문을 열지 않는다', () => {
     const p = new Play().toStage2()
     const result = atBoundary(p.state, p.state.stage2.nextBeatAt!,
@@ -355,5 +379,56 @@ describe('11번 접촉, 이탈과 성공', () => {
     const expected = run([leave, returnToButton, end], p.state)
     expect(expected.state).toMatchObject({ ending: 'end-escape', hold: { heldMs: 20_000, drops: 0 } })
     expect(run(dense, p.state)).toEqual(expected)
+  })
+
+  const originalDeadline = 59_051.68
+
+  function atHoldAfterTwoDrops() {
+    return new Play().toStage2().show('rock').toNextBeat()
+      .readyQuestion().send({ type: 'answer', choice: 'truth' }).presented()
+      .pocket(2500).toNextBeat()
+      .sendTogether(23_051.68, { type: 'presented' }, { type: 'hold-button', inside: true })
+      .sendAt(24_551.68, { type: 'hold-button', inside: false })
+      .sendAt(25_051.68, { type: 'hold-button', inside: true })
+      .sendAt(25_551.68, { type: 'hold-button', inside: false })
+      .sendAt(26_051.68, { type: 'hold-button', inside: true })
+  }
+
+  it.each([-1, 0, 1])('짧은 소수 시각 이탈을 거쳐 원래 완료 시각 기준 %ims에 다시 이탈한다', (offset) => {
+    const p = atHoldAfterTwoDrops()
+    expect(p.state.hold).toMatchObject({ requiredMs: 35_000, drops: 2, completeAt: originalDeadline })
+    const finalExit = originalDeadline + offset
+    const attempts: GameEvent[] = [
+      { type: 'hold-button', t: 26_146.30, inside: false },
+      { type: 'hold-button', t: 26_338.92, inside: true },
+      { type: 'hold-button', t: finalExit, inside: false },
+      { type: 'tick', t: finalExit + 500 },
+    ]
+    const result = run(attempts, p.state)
+    const frames: GameEvent[] = Array.from(
+      { length: Math.floor((finalExit + 500 - p.t) / 17) },
+      (_, i) => ({ type: 'tick', t: p.t + (i + 1) * 17 }),
+    )
+    expect(run([...attempts, ...frames].sort((a, b) => a.t - b.t), p.state)).toEqual(result)
+    const continuous = run(attempts.slice(2), p.state)
+    expect(result.effects).toEqual(continuous.effects)
+    expect([result.state.scene, result.state.sceneSince]).toEqual([continuous.state.scene, continuous.state.sceneSince])
+    const resumed = run(attempts.slice(0, 2), p.state)
+    expect(resumed.state.hold.completeAt).toBe(originalDeadline)
+    expect(atBoundary(resumed.state, finalExit, { type: 'hold-button', inside: false }).state.scene)
+      .toBe(offset < 0 ? 'no11' : 'end-escape')
+    expect(result.state).toMatchObject(offset < 0
+      ? { scene: 'no99', sceneSince: finalExit + 500, hold: { drops: 3 } }
+      : { scene: 'end-escape', sceneSince: originalDeadline, hold: { drops: 2, heldMs: 35_000 } })
+  })
+
+  it.each([0, 1])('잠정 이탈 중 원래 목표가 와도 그 시각부터 %ims 뒤 복귀에서 완료한다', (offset) => {
+    const p = atHoldAfterTwoDrops().sendAt(originalDeadline - 100, { type: 'hold-button', inside: false })
+    const returningAt = originalDeadline + offset
+    const outside = atBoundary(p.state, returningAt)
+    expect(outside.state).toMatchObject({ scene: 'no11', hold: { drops: 2, inside: false } })
+    const result = atBoundary(p.state, returningAt, { type: 'hold-button', inside: true })
+    expect(result.state).toMatchObject({ scene: 'end-escape', sceneSince: returningAt, hold: { drops: 2, heldMs: 35_000 } })
+    expect(result.effects).toEqual([{ type: 'scene', from: 'no11', to: 'end-escape', on: 'hold-complete' }])
   })
 })
