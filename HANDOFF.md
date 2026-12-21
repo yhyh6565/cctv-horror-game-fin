@@ -14,7 +14,7 @@ Linear [YEO-2700](https://linear.app/yeonhee-do/issue/YEO-2700)의 담당 티켓
 
 ## Open decisions
 
-[실패 연출](docs/player-journey.md#failure)은 확정했다. [99번 마지막 손](docs/player-journey.md#swapped)은 직접 조작 가능하며 무입력 시에도 자동 종료한다. 주먹 인식과 박자 길이, 붙잡힘 한도, 준비 시간 내 주먹 미인식·마지막 수 미검출·탈출 동시 판정은 확정 후 설계에 넣는다. [개정 전 문서](docs/outdated-2026-12-21.md)는 구현 기준에서 제외한다. 중단한 3차 시안은 재개 승인 전까지 보존한다.
+[실패 연출](docs/player-journey.md#failure)은 확정했다. [99번 마지막 손](docs/player-journey.md#swapped)은 직접 조작 가능하며 무입력 시에도 자동 종료한다. 주먹 인식과 박자 길이, 붙잡힘 한도, 마지막 수 미검출·탈출 동시 판정은 확정 후 설계에 넣는다. [개정 전 문서](docs/outdated-2026-12-21.md)는 구현 기준에서 제외한다. 중단한 3차 시안은 재개 승인 전까지 보존한다.
 
 ## 사람 몫
 - 없음
