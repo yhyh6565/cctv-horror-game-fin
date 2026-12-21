@@ -1,21 +1,20 @@
 # mirror-vn — HANDOFF
 
-Last session: 2026-12-18 | Status: **active — 기획 확정, 만들기 대기** | Branch: main (문서만)
+Last session: 2026-12-21 | Status: **active — 전체 설계 반영, 04A·04C 로컬 시안** | Branch: main (문서)
 
 ## Where we left off
-2026-12-18 연희 결정 8개로 **PRD를 3D 재설계판으로 다시 썼다**(`docs/PRD.md`, 이전 판과 바뀐 이유는 `docs/PRD-history.md`). 엘리베이터 양쪽 거울, 웹캠 손으로 거울 속 손과 가위바위보, 몸 없이 손만, 원작 번호 구조(1·13·6·3·10·11·99), 의식서 원문 미수록, 데스크톱 전용.
 
-- 2026-07-13의 미결 3문항은 닫혔다: 운으로 이기는 경우는 없다(묶어야만 이김) / 내가 바위면 귀신은 보(패) / 2단계 비김은 연속 2회까지, 세 번째 연속 보는 패(PRD §5·§7).
-- `docs/idea-3d-2026-11.md`·`docs/rebuild-3d-proposal-2026-12.md`는 PRD로 흡수됐다(맨 위에 표시, 파일은 기록으로 남김).
-- `docs/scenario.md`에서 의식서 원문 문장을 `TODO(문안)`으로 바꾸고 몸·얼굴 장면을 손 기준으로 고쳤다.
-- CLAUDE.md의 "No Three.js"를 3D 도입(three + R3F)으로 다시 썼다.
-- Linear: 프로젝트 Paused → In Progress. 옛 YEO-597·599~606은 Canceled(대체 티켓 댓글). 새 부모 YEO-2700 + 서브 YEO-2701~2709, 전부 Backlog.
+Orca #401 e12368로 첫 실행부터 여섯 엔딩·크레딧·재시도까지 [플레이 설계](docs/player-journey.md)를 [PRD](docs/PRD.md)에 연결했다. [구현 인계](docs/implementation-guide.md)에 코드 경계와 회귀 검증을 정리했다. 04A·04C는 로컬 워크트리에 있고, 실제 손과 소리를 켠 정상 속도 완주 검증이 남았다.
+
+손·거울 실험은 main 반영(PR #7·#8). YEO-2711 외형은 승인된 CC0 피부와 손목 6cm를 기준으로 하며, 근접 디테일은 YEO-2712에서 확인한다([PRD §11](docs/PRD.md#11-손)).
 
 ## What's next
-손·거울 스파이크(YEO-2701·2702)는 둘 다 통과해 main에 들어갔다(PR #7·#8, 2026-12-18). 귀신 손 모습 본 제작(YEO-2711)은 연희 승인(2026-12-18 "승인, 디테일은 모션 때"): CC0 피부 결 텍스처(TextureCan) + `ghostSkin.ts` 셰이더, 손목 토막 6 cm(PRD §11, 비교·성능 `docs/research/hand-look-2026-12-18/`). 가까이 보이는 잔주름·마디 주름·더 차가운 톤은 YEO-2712 쾅·근접 장면에서. 캘리브레이션은 PRD §12.4. 다음 순서는 Linear blockedBy.
+
+Linear [YEO-2700](https://linear.app/yeonhee-do/issue/YEO-2700)의 담당 티켓과 선행 관계를 따른다. 04A 작업본과 04C 증분을 가져올 때 공유 공간 패치를 중복 적용하지 않는다.
 
 ## Open decisions
-- PRD §19 Open Questions. 귀신 손 경로(MHR lod0 직접)는 동작 통과로 닫혔다(§19-10). 남은 것: 손가락 묶기 조작 플레이테스트(§19-2).
+
+[실기 시험값](docs/player-journey.md#open)과 [플레이 확인 기준](docs/implementation-guide.md#review)을 따른다.
 
 ## 사람 몫
 - 없음
