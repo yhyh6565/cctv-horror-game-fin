@@ -1,10 +1,10 @@
 /* eslint-disable react-hooks/immutability, react-refresh/only-export-components --
    R3F는 useFrame에서 three 객체를 직접 바꾸는 것이 기본 방식이라 React 컴파일러 규칙과 맞지 않는다. 시험 코드(YEO-2702) */
 // 그레이박스 엘리베이터 + 유리 너머 뒤집은 방 사본 (YEO-2702 스파이크)
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { CORRIDOR, DOOR, FLOOR_INDICATOR, MIRROR, PANEL, PLAYER, RAIL, ROOM } from './dimensions'
+import { CORRIDOR, DOOR, FLOOR_BUTTONS, FLOOR_INDICATOR, MIRROR, PANEL, PLAYER, RAIL, ROOM } from './dimensions'
 import {
   CEILING_LIGHT,
   DOOR_MOVE_S,
@@ -33,6 +33,7 @@ export interface Live {
   /** 지금 문 틈(m) — 목표 단계로 움직이는 중일 수 있다 */
   gap: number
   gapFrom: number
+  actualGap: number
   moveT: number
   flickerOn: boolean
   light: number
@@ -47,6 +48,7 @@ export function makeLive(stage: DoorStage, flickerOn: boolean): Live {
     stage,
     gap: DOOR_STAGES[stage].gap,
     gapFrom: DOOR_STAGES[stage].gap,
+    actualGap: 0,
     moveT: 1,
     flickerOn,
     light: 1,
@@ -183,7 +185,13 @@ function SideWall({ side }: { side: -1 | 1 }) {
 }
 
 /** 앞벽: 문 구멍 + 문 두 짝 + 층 버튼 패널 */
-function FrontWall({ mirror, live }: { mirror: boolean; live: Live }) {
+export interface GameRoom {
+  floor: string
+  buttonsLit: boolean
+  window: boolean
+}
+
+function FrontWall({ mirror, live, game }: { mirror: boolean; live: Live; game?: GameRoom }) {
   const z = -D / 2
   const half = DOOR.width / 2
   const side = W / 2 - half
@@ -192,7 +200,7 @@ function FrontWall({ mirror, live }: { mirror: boolean; live: Live }) {
   const panelW = half
   useFrame((state) => {
     if (!left.current || !right.current) return
-    const gap = mirror ? live.gap : 0
+    const gap = mirror ? live.gap : live.actualGap
     const st = DOOR_STAGES[mirror ? live.stage : 0]
     // 억지로 벌어진 채 떨린다
     const t = state.clock.elapsedTime
@@ -201,7 +209,7 @@ function FrontWall({ mirror, live }: { mirror: boolean; live: Live }) {
     left.current.position.x = -panelW / 2 - off
     right.current.position.x = panelW / 2 + off
     // 문짝이 살짝 비틀린다(억지로 벌린 흔적)
-    const twist = Math.min(1, gap / 0.2) * 0.02
+    const twist = mirror ? Math.min(1, gap / 0.2) * 0.02 : 0
     left.current.rotation.y = twist
     right.current.rotation.y = -twist
   })
@@ -225,43 +233,65 @@ function FrontWall({ mirror, live }: { mirror: boolean; live: Live }) {
       <mesh position={[PANEL.x, PANEL.y, z + 0.01]} material={mat.panel}>
         <boxGeometry args={[PANEL.w, PANEL.h, 0.02]} />
       </mesh>
-      <PanelButtons x={PANEL.x} y={PANEL.y} z={z + 0.022} facing={1} />
+      <PanelButtons lit={game?.buttonsLit ?? true} numbered={!!game} />
       {/* 문 위 층수 표시등 (13번에서 1930819F가 뜨는 곳) */}
-      <FloorIndicator z={z + 0.012} facing={1} />
+      <FloorIndicator z={z + 0.012} facing={1} label={game?.floor} />
       {mirror && <DoorVoid live={live} />}
     </group>
   )
 }
 
 /** 버튼판의 붉은 불 버튼들. facing 1 = +z를 봄(방 안), -1 = -z(복도) */
-function PanelButtons({ x, y, z, facing }: { x: number; y: number; z: number; facing: 1 | -1 }) {
-  const items = []
-  const gap = PANEL.h / (PANEL.rows + 1)
-  for (let r = 0; r < PANEL.rows; r++) {
-    for (let c = 0; c < PANEL.cols; c++) {
-      const bx = x + (c - (PANEL.cols - 1) / 2) * PANEL.w * 0.45
-      const by = y + PANEL.h / 2 - gap * (r + 1)
-      items.push(
-        <mesh key={`${r}-${c}`} position={[bx, by, z]} material={mat.button}>
-          <boxGeometry args={[PANEL.buttonSize, PANEL.buttonSize, 0.006 * facing]} />
-        </mesh>,
-      )
-    }
-  }
-  return <group>{items}</group>
+function PanelButtons({ lit, numbered }: { lit: boolean; numbered: boolean }) {
+  return <group>
+    {FLOOR_BUTTONS.map(({ floor, x, y, z }) => (
+      <group key={floor} position={[x, y, z]}>
+        <mesh material={lit ? mat.button : mat.steel}>
+          <boxGeometry args={[PANEL.buttonSize, PANEL.buttonSize, 0.006]} />
+        </mesh>
+        {numbered && <Readout label={String(floor)} w={PANEL.buttonSize} h={PANEL.buttonSize} color="#210805" z={0.004} />}
+      </group>
+    ))}
+  </group>
+}
+
+function Readout({ label, w, h, color, z }: { label: string; w: number; h: number; color: string; z: number }) {
+  const texture = useMemo(() => {
+    const canvas = document.createElement('canvas')
+    canvas.height = 64
+    canvas.width = Math.round(canvas.height * w / h)
+    const ctx = canvas.getContext('2d')!
+    ctx.font = 'bold 48px monospace'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = color
+    ctx.fillText(label, canvas.width / 2, 32, canvas.width - 6)
+    const tex = new THREE.CanvasTexture(canvas)
+    tex.colorSpace = THREE.SRGBColorSpace
+    return tex
+  }, [label, w, h, color])
+  useEffect(() => () => texture.dispose(), [texture])
+  return (
+    <mesh position={[0, 0, z]}>
+      <planeGeometry args={[w, h]} />
+      <meshBasicMaterial map={texture} transparent depthWrite={false} />
+    </mesh>
+  )
 }
 
 /** 문 위 층수 표시등: 검은 바탕에 붉은 숫자 자리 */
-function FloorIndicator({ z, facing }: { z: number; facing: 1 | -1 }) {
+function FloorIndicator({ z, facing, label }: { z: number; facing: 1 | -1; label?: string }) {
   const { y, w, h } = FLOOR_INDICATOR
   return (
     <group>
       <mesh position={[0, y, z]} material={mat.indicator}>
         <boxGeometry args={[w, h, 0.02]} />
       </mesh>
-      <mesh position={[0, y, z + facing * 0.011]} rotation={[0, facing === 1 ? 0 : Math.PI, 0]} material={mat.indicatorGlow}>
-        <planeGeometry args={[w * 0.35, h * 0.55]} />
-      </mesh>
+      <group position={[0, y, z + facing * 0.011]} rotation={[0, facing === 1 ? 0 : Math.PI, 0]}>
+        {label ? <Readout label={label} w={w} h={h} color="#ff4b36" z={0} /> : (
+          <mesh material={mat.indicatorGlow}><planeGeometry args={[w * 0.35, h * 0.55]} /></mesh>
+        )}
+      </group>
     </group>
   )
 }
@@ -397,7 +427,7 @@ function HandBox({ mirror, live }: { mirror: boolean; live: Live }) {
 }
 
 /** 방 하나. 실제 방과 거울 속 사본이 같은 부품을 쓴다(사본은 바깥 group이 뒤집는다) */
-export function Room({ mirror, live }: { mirror: boolean; live: Live }) {
+export function Room({ mirror, live, game }: { mirror: boolean; live: Live; game?: GameRoom }) {
   const light = useRef<THREE.PointLight>(null)
   const panel = useRef<THREE.MeshStandardMaterial>(null)
   useFrame(() => {
@@ -411,13 +441,13 @@ export function Room({ mirror, live }: { mirror: boolean; live: Live }) {
       <Plane pos={[0, H / 2, D / 2]} size={[W, H]} normal="nz" material={mat.wall} />
       <SideWall side={-1} />
       <SideWall side={1} />
-      <FrontWall mirror={mirror} live={live} />
+      <FrontWall mirror={mirror} live={live} game={game} />
       {/* 뒷벽 손잡이 */}
       <mesh position={[0, RAIL.y, D / 2 - RAIL.offset]} rotation={[0, 0, Math.PI / 2]} material={mat.steel}>
         <cylinderGeometry args={[RAIL.radius, RAIL.radius, W - 0.2, 12]} />
       </mesh>
       {/* 천장 조명 판 */}
-      <mesh position={[0, H - 0.012, 0]} visible={!TOP_VIEW}>
+      <mesh position={[0, H - 0.012, 0]} visible={!!game || !TOP_VIEW}>
         <boxGeometry args={[0.9, 0.02, 0.9]} />
         <meshStandardMaterial ref={panel} color="#222" emissive={CEILING_LIGHT.color} emissiveIntensity={1.6} />
       </mesh>
@@ -429,7 +459,7 @@ export function Room({ mirror, live }: { mirror: boolean; live: Live }) {
         distance={CEILING_LIGHT.distance}
         decay={2}
       />
-      {SHOW_HAND && <HandBox mirror={mirror} live={live} />}
+      {!game && SHOW_HAND && <HandBox mirror={mirror} live={live} />}
     </group>
   )
 }
@@ -470,12 +500,12 @@ function EndCap({ x, facing }: { x: number; facing: 1 | -1 }) {
 }
 
 /** 한쪽 거울 너머 칸들. dir -1 = 왼쪽(x−), +1 = 오른쪽(x+) */
-function MirrorSide({ live, copies, dir }: { live: Live; copies: number; dir: -1 | 1 }) {
+function MirrorSide({ live, copies, dir, game }: { live: Live; copies: number; dir: -1 | 1; game?: GameRoom }) {
   const items = []
   for (let k = 1; k <= copies; k++) {
     items.push(
       <group key={`r${k}`} position={[dir * k * W, 0, 0]} scale={[k % 2 === 1 ? -1 : 1, 1, 1]}>
-        <Room mirror live={live} />
+        <Room mirror live={live} game={game} />
       </group>,
     )
     const j = k - 1
@@ -496,19 +526,19 @@ function MirrorSide({ live, copies, dir }: { live: Live; copies: number; dir: -1
  * 칸 k는 x = ∓k·W에 놓이고 홀수 칸은 x로 뒤집힌다(거울면을 k번 접은 것).
  * 오른쪽 거울은 1인칭 시점에서 등 뒤라 기본은 0칸(막힘). 문 쪽에서 본 정면(view=front)에서만 쓴다.
  */
-export function Elevator({ live, copies, rightCopies }: { live: Live; copies: number; rightCopies: number }) {
+export function Elevator({ live, copies, rightCopies, game }: { live: Live; copies: number; rightCopies: number; game?: GameRoom }) {
   return (
     <group>
-      <Room mirror={false} live={live} />
-      <MirrorSide live={live} copies={copies} dir={-1} />
-      <MirrorSide live={live} copies={rightCopies} dir={1} />
-      {VIEW === 'corridor' && <Corridor />}
+      <Room mirror={false} live={live} game={game} />
+      <MirrorSide live={live} copies={copies} dir={-1} game={game} />
+      <MirrorSide live={live} copies={rightCopies} dir={1} game={game} />
+      {(game || VIEW === 'corridor') && <Corridor game={game} />}
     </group>
   )
 }
 
 /** 엘리베이터 밖 복도(기준 그림용 시점). 실제 방 앞벽의 바깥 면 + 그늘진 복도. 그레이박스 */
-function Corridor() {
+function Corridor({ game }: { game?: GameRoom }) {
   const z0 = -D / 2 - 0.02
   const { length: L, width: cw, height: ch, railHeight, unitDoorEvery } = CORRIDOR
   const half = DOOR.width / 2
@@ -531,7 +561,7 @@ function Corridor() {
       <mesh position={[0, DOOR.height + 0.03, z0 - 0.02]} material={mat.steel}>
         <boxGeometry args={[DOOR.width + 0.12, 0.06, 0.04]} />
       </mesh>
-      <FloorIndicator z={z0 - 0.012} facing={-1} />
+      <FloorIndicator z={z0 - 0.012} facing={-1} label={game?.floor} />
       {/* 호출 버튼 */}
       <mesh position={[CORRIDOR.callButton[0], CORRIDOR.callButton[1], z0 - 0.01]} material={mat.panel}>
         <boxGeometry args={[0.08, 0.14, 0.02]} />
@@ -547,6 +577,17 @@ function Corridor() {
         <boxGeometry args={[0.12, railHeight, L]} />
       </mesh>
       {doors}
+      {game?.window && (
+        <group position={[0, 1.43, z0 - L + 0.03]}>
+          <mesh position={[0, ch / 2 - 1.43, 0]} material={mat.corridorWall}><boxGeometry args={[cw, ch, 0.12]} /></mesh>
+          <mesh position={[0, 0, 0.08]} material={mat.steel}><boxGeometry args={[1.18, 0.94, 0.05]} /></mesh>
+          <mesh position={[0, 0, 0.11]}>
+            <planeGeometry args={[1.1, 0.86]} />
+            <meshStandardMaterial color="#829ba1" roughness={0.83} emissive="#29353a" emissiveIntensity={0.9} />
+          </mesh>
+          <pointLight position={[0, 0.59, 0.72]} color="#acc3ca" intensity={1.3} distance={3.6} decay={2} />
+        </group>
+      )}
       {/* 형광등 두 개 */}
       {[z0 - 1.2, z0 - 4.5].map((zz) => (
         <group key={zz}>

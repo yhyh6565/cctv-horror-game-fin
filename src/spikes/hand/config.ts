@@ -3,9 +3,8 @@
 import type { Gesture } from './landmarks'
 
 /** PRD §15 — 손 인식 갱신 빈도(GPU를 3D와 나눠 쓴다) */
-export const HAND_TRACKING_HZ = 30
+export { HAND_TRACKING_HZ, GESTURE_DEBOUNCE_MS } from '../../game/config'
 /** PRD §15 — 손 모양 이벤트 디바운스(최소 300ms, 프로젝트 규칙) */
-export const GESTURE_DEBOUNCE_MS = 300
 
 /**
  * 구 @mediapipe/hands는 입력이 셀카처럼 좌우 반전됐다고 보고 왼손·오른손을 붙인다.

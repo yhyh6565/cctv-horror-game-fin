@@ -101,6 +101,14 @@ export const PANEL = {
   buttonSize: 0.03,
 } as const
 
+/** 표시 숫자 순서와 좌표를 렌더링·웹캠 맞닿음 판정에서 공유한다. */
+export const FLOOR_BUTTONS = Array.from({ length: PANEL.rows * PANEL.cols }, (_, i) => ({
+  floor: PANEL.rows * PANEL.cols - i,
+  x: PANEL.x + (i % PANEL.cols - (PANEL.cols - 1) / 2) * PANEL.w * 0.45,
+  y: PANEL.y + PANEL.h / 2 - PANEL.h * (Math.floor(i / PANEL.cols) + 1) / (PANEL.rows + 1),
+  z: -ROOM.D / 2 + 0.022,
+}))
+
 /** 문 위 층수 표시등 — 13번에서 `1930819F`가 뜨는 곳 (결정 2026-12-18). 크기는 (제안) */
 export const FLOOR_INDICATOR = {
   y: 2.2,

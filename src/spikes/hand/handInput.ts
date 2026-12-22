@@ -7,7 +7,7 @@ import {
   CLASSIFY_ON_WORLD, GESTURE_DEBOUNCE_MS, GESTURE_RECOGNIZER_MODEL_URL, HAND_TRACKING_HZ, HANDEDNESS_LABEL_IS_MIRRORED,
   MIN_DETECTION_CONFIDENCE, MIN_TRACKING_CONFIDENCE, TASKS_VISION_WASM_URL,
 } from './config'
-import { FakeHand } from './fakeHand'
+import type { FakeHand } from './fakeHand'
 import { classifyDetail, flexAngles, type ClassifyDetail, type FlexAngles, type Gesture, type Handedness, type Landmark, type PointSet, type ScissorsKind } from './landmarks'
 import type { RecordedClip } from './recording'
 
@@ -53,6 +53,12 @@ export class Debouncer {
   candidateScissors: ScissorsKind | null = null
   candidateSince = 0
 
+  reset() {
+    this.committed = this.candidate = 'none'
+    this.committedScissors = this.candidateScissors = null
+    this.candidateSince = 0
+  }
+
   /** 확정이 바뀌면 true */
   push(g: Gesture, k: ScissorsKind | null, t: number): boolean {
     if (g !== this.candidate || k !== this.candidateScissors) {
@@ -88,6 +94,11 @@ export class HandStore {
 
   get committed() { return this.debounce.committed }
   get committedScissors() { return this.debounce.committedScissors }
+  get confirmed(): Gesture {
+    const d = this.debounce
+    return this.frame && this.raw === d.committed && this.rawScissors === d.committedScissors
+      && this.frame.t - d.candidateSince >= GESTURE_DEBOUNCE_MS ? d.committed : 'none'
+  }
 
   push(f: HandFrame | null, onCommit: (g: Gesture, k: ScissorsKind | null) => void) {
     this.updates++
@@ -113,17 +124,26 @@ export class HandStore {
 export type Source = 'fake' | 'webcam' | 'replay'
 export type Engine = 'gesture' | 'hands'
 
+export type WebcamStage = 'permission' | 'model' | 'stream'
+
 interface Options {
   source: Source
   engine: Engine
   store: HandStore
-  fake: FakeHand
+  fake?: FakeHand
   replay?: RecordedClip | null
   videoRef: React.RefObject<HTMLVideoElement | null>
   onCommit: (g: Gesture, k: ScissorsKind | null) => void
   onStatus: (s: string) => void
+  onSample?: (frame: HandFrame | null, t: number) => void
+  onError?: (error: unknown, stage: WebcamStage) => void
+  onDevice?: (deviceId: string) => void
+  deviceId?: string
+  watchStream?: boolean
+  sampleEpoch?: () => number
 }
 
+const STREAM_STALL_MS = 1000
 const PERIOD_MS = 1000 / HAND_TRACKING_HZ
 
 /** 인식기 라벨은 셀카(좌우 반전) 기준이다. 웹캠 원본을 넣으므로 뒤집는다 */
@@ -207,29 +227,33 @@ async function createLegacyHands(): Promise<Detector> {
   }
 }
 
-export function useHandInput({ source, engine, store, fake, replay, videoRef, onCommit, onStatus }: Options) {
-  const cbRef = useRef({ onCommit, onStatus })
+export function useHandInput({ source, engine, store, fake, replay, videoRef, onCommit, onStatus, onSample, onError, onDevice, deviceId, watchStream, sampleEpoch }: Options) {
+  const cbRef = useRef({ onCommit, onStatus, onSample, onError, onDevice, sampleEpoch })
   useEffect(() => {
-    cbRef.current = { onCommit, onStatus }
+    cbRef.current = { onCommit, onStatus, onSample, onError, onDevice, sampleEpoch }
   })
 
   useEffect(() => {
     let stopped = false
     const commit = (g: Gesture, k: ScissorsKind | null) => cbRef.current.onCommit(g, k)
+    const publish = (frame: HandFrame | null, t: number) => {
+      store.push(frame, commit)
+      cbRef.current.onSample?.(frame, t)
+    }
 
     if (source === 'fake' || source === 'replay') {
       // 가짜·재생 입력도 웹캠과 같은 빈도로 넣는다
       const start = performance.now()
       const id = window.setInterval(() => {
         const now = performance.now()
-        if (source === 'fake') {
+        if (source === 'fake' && fake) {
           const f = fake.frame(now, VIDEO_ASPECT)
-          store.push({ ...f, t: now }, commit)
+          publish({ ...f, t: now }, now)
         } else if (replay && replay.frames.length) {
           const dur = replay.frames[replay.frames.length - 1].t
           const t = (now - start) % (dur || 1)
           const fr = replay.frames.find((x) => x.t >= t) ?? replay.frames[0]
-          store.push(fr.landmarks ? { ...fr, landmarks: fr.landmarks, t: now } : null, commit)
+          publish(fr.landmarks ? { ...fr, landmarks: fr.landmarks, t: now } : null, now)
         }
       }, PERIOD_MS)
       cbRef.current.onStatus(source === 'fake' ? '가짜 손' : '녹화 재생')
@@ -242,43 +266,104 @@ export function useHandInput({ source, engine, store, fake, replay, videoRef, on
     let raf = 0
     let last = 0
     let busy = false
+    let attachedVideo: HTMLVideoElement | null = null
+    let track: MediaStreamTrack | undefined
+    let stage: WebcamStage = 'permission'
+    let seenFrame = -1
+    let sampledFrame = -1
+    let advancedAt = performance.now()
+    const streamInterrupted = () => {
+      stage = 'stream'
+      fail(new DOMException('카메라 연결 끊김', 'TrackEndedError'))
+    }
+    const visibility = () => { advancedAt = performance.now() }
+    if (watchStream) document.addEventListener('visibilitychange', visibility)
+    function release() {
+      cancelAnimationFrame(raf)
+      document.removeEventListener('visibilitychange', visibility)
+      track?.removeEventListener('ended', streamInterrupted)
+      stream?.getTracks().forEach((track) => track.stop())
+      if (attachedVideo && attachedVideo.srcObject === stream) attachedVideo.srcObject = null
+      if (!busy) {
+        detector?.close()
+        detector = null
+      }
+    }
+    function fail(error: unknown) {
+      if (stopped) return
+      stopped = true
+      release()
+      cbRef.current.onStatus(`웹캠 실패: ${error instanceof Error ? error.message : String(error)}`)
+      cbRef.current.onError?.(error, stage)
+    }
     async function init() {
       try {
         cbRef.current.onStatus('웹캠 여는 중')
-        stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } })
+        if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('카메라를 열 수 없습니다', 'NotSupportedError')
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: 640, height: 480, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) },
+        })
         const video = videoRef.current
-        if (!video || stopped) return
+        if (!video || stopped) return release()
+        track = stream.getVideoTracks()[0]
+        if (!track || track.readyState === 'ended') throw new DOMException('카메라를 찾지 못했습니다', 'NotFoundError')
+        if (watchStream) track.addEventListener('ended', streamInterrupted)
+        cbRef.current.onDevice?.(track.getSettings().deviceId ?? '')
+        attachedVideo = video
         video.srcObject = stream
         await video.play()
+        if (stopped) return
+        stage = 'model'
         cbRef.current.onStatus('인식기 불러오는 중')
         const d = engine === 'gesture' ? await createGestureRecognizer() : await createLegacyHands()
         if (stopped) return d.close()
         detector = d
         cbRef.current.onStatus(`웹캠 · ${engine === 'gesture' ? 'Gesture Recognizer' : '구 Hands'}`)
+        advancedAt = performance.now()
         const loop = async (now: number) => {
           if (stopped) return
           raf = requestAnimationFrame(loop)
+          const frame = watchStream ? video.getVideoPlaybackQuality?.().totalVideoFrames ?? video.currentTime : -1
+          if (watchStream) {
+            if (document.hidden) return
+            if (frame !== seenFrame) {
+              seenFrame = frame
+              advancedAt = now
+            } else if (now - advancedAt >= STREAM_STALL_MS) {
+              stage = 'stream'
+              streamInterrupted()
+              return
+            }
+          }
           if (busy || now - last < PERIOD_MS || !detector) return
-          last = now
+          if (watchStream && frame === sampledFrame) return
+          sampledFrame = frame
+          last = now - (now - last) % PERIOD_MS
           busy = true
+          const epoch = cbRef.current.sampleEpoch?.()
           try {
             const r = await detector.detect(video, now)
-            if (!stopped) store.push(r ? { ...r, t: performance.now() } : null, commit)
+            const t = performance.now()
+            if (!stopped && epoch === cbRef.current.sampleEpoch?.() && (!watchStream || !document.hidden)) {
+              stage = 'stream'
+              publish(r ? { ...r, t } : null, t)
+            }
+          } catch (error) {
+            fail(error)
           } finally {
             busy = false
+            if (stopped) release()
           }
         }
         raf = requestAnimationFrame(loop)
       } catch (e) {
-        cbRef.current.onStatus(`웹캠 실패: ${(e as Error).message}`)
+        fail(e)
       }
     }
-    init()
+    queueMicrotask(() => { if (!stopped) void init() })
     return () => {
       stopped = true
-      cancelAnimationFrame(raf)
-      detector?.close()
-      stream?.getTracks().forEach((t) => t.stop())
+      release()
     }
-  }, [source, engine, store, fake, replay, videoRef])
+  }, [source, engine, store, fake, replay, videoRef, deviceId, watchStream])
 }

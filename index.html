@@ -1,15 +1,31 @@
 <!doctype html>
-<html lang="en">
+<html lang="ko">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>mirror-vn</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Special+Elite&display=swap" rel="stylesheet">
+    <meta name="color-scheme" content="dark" />
+    <title>거울을 보지 마세요</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main class="stage-shell stage-entry">
+        <div class="stage-card">
+          <h1>거울을 보지 마세요</h1>
+          <p id="boot-status" role="status">게임을 불러오는 중…</p>
+          <a id="boot-reload" class="stage-button" href="./" hidden>다시 불러오기</a>
+        </div>
+      </main>
+    </div>
+    <script>
+      window.addEventListener('error', ({ target }) => {
+        if (target !== window && !(target instanceof HTMLScriptElement && target.type === 'module')) return
+        const status = document.getElementById('boot-status')
+        if (!status) return
+        status.textContent = '게임을 불러오지 못했습니다.'
+        document.getElementById('boot-reload').hidden = false
+      }, true)
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

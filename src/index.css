@@ -1,14 +1,280 @@
 @import "tailwindcss";
-@import url('https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&display=swap');
 
-* { box-sizing: border-box; margin: 0; padding: 0; }
-body { background: #000; overflow: hidden; }
-
-@keyframes ghostApproach {
-  from {
-    transform: scale(1.0) translateY(0);
-  }
-  to {
-    transform: scale(1.04) translateY(-8px);
-  }
+:root {
+  background: #101012;
+  color: #eee9df;
+  font-family: "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  font-synthesis: none;
+  color-scheme: dark;
 }
+
+body { margin: 0; }
+
+.stage-shell {
+  min-height: 100dvh;
+  position: relative;
+  isolation: isolate;
+}
+
+.stage-entry {
+  display: grid;
+  place-items: center;
+  padding: 2rem 1.25rem;
+  background: radial-gradient(ellipse at 50% 10%, #292320, #101012 62%);
+}
+
+.stage-card {
+  width: min(100%, 34rem);
+  padding: clamp(1.75rem, 5vw, 3.5rem);
+  border: 1px solid #4d4139;
+  border-top-color: #ba7161;
+  background: #161518;
+  box-shadow: 0 1.5rem 5rem #08070990;
+}
+
+.stage-card h1, .stage-caption h1, .stage-modal > h1 {
+  margin: 0 0 1.4rem;
+  font-size: clamp(1.55rem, 3.8vw, 2.5rem);
+  font-weight: 650;
+  letter-spacing: -0.06em;
+}
+
+.stage-card p, .stage-caption p { margin: 0.75rem 0; line-height: 1.7; color: #d8d0c5; }
+.stage-card .stage-helper { color: #f5ae9d; }
+
+.stage-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.8rem;
+  margin-top: 1rem;
+  padding: 0.48rem 1rem;
+  border: 1px solid #a27463;
+  background: #2d2222;
+  color: #fff1e9;
+  font-size: 0.94rem;
+  cursor: pointer;
+}
+
+.stage-button[hidden] { display: none; }
+.stage-button:hover { background: #442c2b; }
+.stage-button:focus-visible, .stage-link:focus-visible { outline: 2px solid #f4b1a0; outline-offset: 4px; }
+
+.stage-link {
+  background: transparent;
+  margin: 1rem 0 0 0.7rem;
+  border: 0;
+  color: #d7c5ba;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.stage-card footer {
+  margin-top: 1.75rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid #403735;
+  color: #b8ada3;
+  font-size: 0.75rem;
+  line-height: 1.6;
+}
+
+.stage-calibration {
+  display: flex;
+  gap: 0.75rem;
+  list-style: none;
+  padding: 0;
+  margin: 1.7rem 0;
+}
+
+.stage-calibration li { padding: 0.35rem 0.6rem; border-bottom: 2px solid #685655; color: #c0b1a8; }
+.stage-calibration [data-step="current"] { color: #fff1e9; border-color: #f2a493; }
+.stage-calibration [data-step="done"] { color: #b0d1c6; border-color: #6c9c91; }
+
+.stage-playing { height: 100dvh; overflow: hidden; background: #101012; }
+.stage-scene { position: absolute; inset: 0; z-index: -1; }
+.stage-webgl-error { display: grid; min-height: 100%; place-items: center; padding: 1rem; }
+
+.stage-caption, .stage-cue {
+  position: absolute;
+  left: 50%;
+  bottom: 2.4rem;
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  transform: translateX(-50%);
+  padding: 0.7rem 1.2rem;
+  text-align: center;
+  background: #121014e8;
+  border-top: 1px solid #6a5753;
+}
+
+.stage-system, .stage-cue { font-family: ui-monospace, "Apple SD Gothic Neo", monospace; }
+.stage-system span, .stage-cue span { color: #f1a08f; }
+.stage-cue { bottom: 2.85rem; font-size: 1.2rem; }
+.stage-caption .stage-button { margin: 0.2rem 0 0.25rem; }
+
+.stage-log {
+  position: absolute;
+  top: 1.4rem;
+  right: 1.4rem;
+  padding: 0.8rem 1rem;
+  background: #151214ec;
+  border-left: 1px solid #9c655d;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.stage-log h2 { margin: 0 0 0.45rem; font-size: inherit; color: #dbb6aa; }
+.stage-log ol { padding: 0; margin: 0; list-style: none; }
+.stage-log li {
+  display: grid;
+  grid-template-columns: 2rem 5.65rem 4.75rem 2rem;
+  gap: 0.4rem;
+  padding: 0.36rem 0;
+  border-top: 1px solid #403534;
+}
+.stage-log [data-result="lose"] { color: #f28c7e; }
+.stage-log [data-result="win"] { color: #9fd4c6; }
+
+.stage-fingertip {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 0.58rem;
+  height: 0.58rem;
+  border: 1px solid #b2eadc;
+  border-radius: 50%;
+  box-shadow: 0 0 8px #b3f3ee;
+  pointer-events: none;
+}
+
+.stage-scare { position: absolute; inset: 0; pointer-events: none; animation: stage-scare 0.7s ease-out both; }
+@keyframes stage-scare {
+  0% { box-shadow: inset 0 0 10rem #701508cc; }
+  100% { box-shadow: inset 0 0 15rem #100908f0; }
+}
+
+.stage-modal {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  background: #0f0d11ee;
+  padding: 1.25rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-scare { animation: none; }
+}
+
+/* Approved 16:9 C and the A wall panel are scaled together. */
+.stage-playing { display: grid; place-items: center; }
+.stage-view {
+  position: relative;
+  width: min(100vw, 177.77778dvh);
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #080b08;
+  container-type: inline-size;
+  isolation: isolate;
+}
+.stage-scene { z-index: 0; }
+.stage-playing[data-look="active"] .stage-scene { cursor: grab; touch-action: none; }
+.stage-playing[data-look="active"] .stage-scene:active { cursor: grabbing; }
+.stage-button:disabled { opacity: 0.5; cursor: default; }
+.stage-modal { z-index: 5; }
+.stage-scene + .stage-caption, .stage-caption, .stage-fingertip { z-index: 2; }
+.stage-view footer { margin-top: 0.8rem; color: #b8ada3; font-size: 0.72rem; }
+
+.duel-backdrop {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 28.55%;
+  background: linear-gradient(90deg, #060807b3 0%, #060807b3 64%, #06080700 100%);
+  pointer-events: none;
+}
+.duel-system {
+  position: absolute;
+  top: 10.9%;
+  left: 3.85%;
+  width: 18.85%;
+  color: #f4f0e5;
+  font-family: Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  pointer-events: none;
+}
+.duel-round-title { font-size: max(12px, 1.2cqw); color: #e9d7b7; display: flex; align-items: center; gap: .35em; }
+.duel-round-title::after { content: ""; flex: 1; height: 1px; background: #e5dfd342; }
+.duel-phase { margin: .3em 0 .17em; font-size: max(20px, 2.71cqw); font-weight: 750; line-height: 1.1; }
+.duel-system[data-outcome] .duel-phase { font-size: max(24px, 3.54cqw); }
+.duel-system[data-outcome="lose"] .duel-phase { color: #ffdfac; }
+.duel-system p, .duel-time { font-size: max(11px, 1.15cqw); }
+.duel-time { display: flex; align-items: baseline; gap: .3em; }
+.duel-time span { font: bold max(24px, 3.23cqw) Menlo, Consolas, ui-monospace, monospace; }
+
+.stage-view .stage-log {
+  top: 72.7%;
+  right: auto;
+  bottom: auto;
+  left: 3.85%;
+  width: 18.85%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #f4f0e5;
+  font-size: max(10px, 1.02cqw);
+  pointer-events: none;
+}
+.stage-view .stage-log h2 { font-size: max(9px, .88cqw); color: #dfd7c6; }
+.stage-view .stage-log li { grid-template-columns: 1.35fr 1.45fr 1.45fr .45fr; gap: .22em; padding: .36em 0; }
+.stage-view .stage-log [data-result="lose"] { color: #ffdfac; }
+.duel-beat { color: #e9d7b7; }
+
+.hand-frame {
+  --hand-pad: max(5px, .78cqw);
+  --hand-progress: 0;
+  visibility: hidden;
+  position: absolute;
+  z-index: 1;
+  border: 1px solid rgba(248, 222, 172, calc(.24 + .68 * var(--hand-progress)));
+  color: #f4f0e5;
+  pointer-events: none;
+}
+.hand-frame[data-locked="true"] { border-color: #ffe3ae; box-shadow: 0 0 12px #f2da8b45; }
+.hand-frame span {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  width: max-content;
+  margin-bottom: .28em;
+  padding: .12em .35em;
+  background: #0d1213da;
+  font-size: max(9px, 1cqw);
+}
+.hand-frame strong { color: #ffe2b3; font-size: max(11px, 1.3cqw); }
+.hand-frame-ghost span { right: auto; left: 0; }
+.duel-thought {
+  position: absolute;
+  bottom: 3.24%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  width: max-content;
+  padding: .25em 1.25em;
+  mask-image: linear-gradient(90deg, #0000, #000 12%, #000 88%, #0000);
+  background: linear-gradient(90deg, #12151400, #121514c2 18%, #121514c2 82%, #12151400);
+  color: #fff6e8;
+  font: 700 max(16px, 1.875cqw)/1.4 "Nanum Myeongjo", AppleMyungjo, Batang, serif;
+  pointer-events: none;
+}
+.duel-look { position: absolute; right: 3.8%; bottom: 5%; z-index: 2; }
+
+.stage-preload { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+.stage-playing[data-paused="true"] .stage-scare { animation-play-state: paused; }
+.stage-reread { position: absolute; right: 3.8%; bottom: 5%; z-index: 2; }
+.duel-system-label { color: #e9d7b7; font-size: max(10px, 1cqw); }
+.stage-log small { grid-column: 2 / -1; }
+.duel-look p { margin: 0 0 .4em; text-align: right; color: #fff6e8; text-shadow: 0 1px 4px #000; }
+.calibration-hand { display: flex; align-items: center; gap: 1rem; color: #a1e6dd; }
+.calibration-hand svg { width: 6rem; height: 6rem; stroke: currentColor; fill: currentColor; }
+.hand-frame[data-edge="left"] span { left: 0; right: auto; }
+.hand-frame[data-edge="right"] span { left: auto; right: 0; }
+.hand-frame[data-below="true"] span { top: 100%; bottom: auto; margin: .28em 0 0; }
+.stage-playing[data-phase="change"] .hand-frame { opacity: 0.6; }
