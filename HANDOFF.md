@@ -1,6 +1,6 @@
 # mirror-vn — HANDOFF
 
-Last session: 2026-12-27 | Status: **active — [04A 장면별 정보 구성](docs/player-journey.md#hud-flow) 정리, 기존 로컬 HUD는 비교용** | Branch: main (문서)
+Last session: 2026-12-27 | Status: **active — [04A 장면별 정보 구성](docs/player-journey.md#hud-flow) 정리, 기존 로컬 HUD는 비교용, 상단 고정 안내와 거울 가림 기준은 설계에만 반영** | Branch: main (문서)
 
 ## Where we left off
 
