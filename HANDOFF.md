@@ -4,7 +4,7 @@ Last session: 2026-12-27 | Status: **active — [04A 장면별 정보 구성](do
 
 ## Where we left off
 
-Orca #401에서 첫 실행부터 여섯 엔딩·크레딧·재시도까지 [플레이 설계](docs/player-journey.md)를 [PRD](docs/PRD.md)에 연결했다. [구현 인계](docs/implementation-guide.md)에 코드 경계와 회귀 검증을 정리했다. 04A의 확정 조작과 판정은 로컬 본편에 들어갔다. 04C 조명 시안은 승인받았고 본편 연동은 남았다. [HUD·공간 확인 기준](docs/implementation-guide.md#hud-art-review)을 따른다. 실제 손과 소리를 켠 정상 속도 검증이 남았다.
+Orca #401에서 첫 실행부터 여섯 엔딩·크레딧·재시도까지 [플레이 설계](docs/player-journey.md)를 [PRD](docs/PRD.md)에 연결했다. [구현 인계](docs/implementation-guide.md)에 코드 경계와 회귀 검증을 정리했다. 04A의 확정 조작과 판정은 로컬 본편에 들어갔다. 04C 조명 시안은 승인받았고 본편 연동은 남았다. [04B 대표 장면 제작 기준](docs/implementation-guide.md#art-method)과 [HUD·공간 확인 기준](docs/implementation-guide.md#hud-art-review)을 따른다. 실제 손과 소리를 켠 정상 속도 검증이 남았다.
 
 손·거울 실험은 main 반영(PR #7·#8). YEO-2711 외형은 승인된 CC0 피부와 손목 6cm를 기준으로 하며, 근접 디테일은 YEO-2712에서 확인한다([PRD §11](docs/PRD.md#11-손)).
 
