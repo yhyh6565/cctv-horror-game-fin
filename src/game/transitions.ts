@@ -31,17 +31,15 @@ export const TRIGGERS = [
   'presented', // 장면 연출이 끝남(서술·이동·답 쓰기 등)
   'panel-pressed', // 혼자 움직이기 전에 층 버튼 누름 (§4.1)
   'panel-window-closed', // 층 버튼 창이 닫혀 혼자 움직이기 시작 (§4.1)
-  'stage1-win', // 1단계 묶고 이김 (§6)
+  'stage1-win', // 1단계 붙잡힌 귀신에 가위 승 (§6)
   'stage1-no-win', // 1단계 3판 무승 → 최고층 (§6)
-  'stage2-win', // 2단계 묶고 이김 (§7.1)
-  'stage2-lose', // 2단계 패(비김 제한·첫 미응답 포함) → 질문 (§7.1)
-  'beat-miss-twice', // 2단계 박자 미응답 2회 (§7.1·§12.2)
+  'stage2-win', // 2단계 붙잡힌 귀신에 가위 승 (§7.1)
+  'stage2-lose', // 2단계 패(두 번 미인식 포함) → 질문 (§7)
   'hand-lost-scare', // 1·2단계 손 소실 5초 (§12.1)
   'answer-truth', // 1·2번째 질문 진실 (§7.2)
   'answer-lie', // 1·2번째 질문 거짓 (§7.2)
   'answer-third', // 3번째 질문에 대답 (§7.2)
   'question-timeout', // 질문 10초 초과 (§7.2)
-  'to-stairs', // 3번 끝, 1단계에서 왔음 (§3)
   'to-hold-button', // 3번 끝, 2단계에서 왔음 (§3)
   'hold-complete', // 11번 끝까지 버팀 (§9.3)
   'hold-fail-limit', // 11번 유효 이탈 3회 (§9.3)
@@ -65,22 +63,20 @@ export const TRANSITIONS: readonly TransitionRow[] = [
   { from: 'boarding', on: 'panel-window-closed', to: 'ascend' },
   { from: 'ascend', on: 'presented', to: 'stage1' },
   // 1단계 (원작 1번)
-  { from: 'stage1', on: 'stage1-win', to: 'no3' },
+  { from: 'stage1', on: 'stage1-win', to: 'no10' },
   { from: 'stage1', on: 'stage1-no-win', to: 'no13' },
   { from: 'stage1', on: 'hand-lost-scare', to: 'end-jumpscare' },
   // 13번 → 2단계 (원작 6번)
   { from: 'no13', on: 'presented', to: 'stage2' },
   { from: 'stage2', on: 'stage2-win', to: 'no3' },
   { from: 'stage2', on: 'stage2-lose', to: 'question' },
-  { from: 'stage2', on: 'beat-miss-twice', to: 'end-death' },
   { from: 'stage2', on: 'hand-lost-scare', to: 'end-jumpscare' },
   { from: 'question', on: 'answer-truth', to: 'realization' },
   { from: 'question', on: 'answer-lie', to: 'end-death' },
   { from: 'question', on: 'question-timeout', to: 'end-death' },
   { from: 'question', on: 'answer-third', to: 'no99' },
   { from: 'realization', on: 'presented', to: 'stage2' },
-  // 3번 → 10번 / 11번
-  { from: 'no3', on: 'to-stairs', to: 'no10' },
+  // 3번 → 11번, 10번 → 귀환
   { from: 'no3', on: 'to-hold-button', to: 'no11' },
   { from: 'no10', on: 'presented', to: 'end-home' },
   { from: 'no11', on: 'hold-complete', to: 'end-escape' },

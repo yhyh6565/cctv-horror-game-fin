@@ -16,20 +16,11 @@ import { GhostController, type GhostOutput, type Mode } from './ghostRule'
 import { GhostHand } from './GhostHand'
 import { HologramHand } from './HologramHand'
 import { HandStore, handFlex, useHandInput, VIDEO_ASPECT, type Engine, type EngineGesture, type Source } from './handInput'
-import { basisFromPoints, handToWorld, type HandWorld } from './handSpace'
+import { basisFromPoints, handToWorld, type SharedPose } from './handSpace'
 import {
   FINGERS, LONG_FINGERS, type ClassifyDetail, type Finger, type FlexAngles, type Gesture, type LongFinger, type ScissorsKind,
 } from './landmarks'
 import { ClipRecorder, RECORD_STEPS, saveClip, type RecordedClip } from './recording'
-
-/** 렌더 루프가 프레임마다 쓰고 읽는 값 */
-export interface SharedPose {
-  holo: HandWorld | null
-  ghost: GhostOutput | null
-  raw: Gesture
-  /** 손목→중지 뿌리 실제 길이. 귀신 손 모델을 읽으면 그 값으로 바뀐다 */
-  palmLen: number
-}
 
 const params = new URLSearchParams(location.search)
 const LABEL: Record<Gesture, string> = { paper: '보', rock: '바위', scissors: '가위', none: '—' }

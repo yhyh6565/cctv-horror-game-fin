@@ -1,15 +1,98 @@
 <!doctype html>
-<html lang="en">
+<html lang="ko">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>mirror-vn</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Special+Elite&display=swap" rel="stylesheet">
+    <meta name="color-scheme" content="dark" />
+    <link rel="preload" href="/textures/entry-corridor.jpg" as="image" />
+    <link rel="stylesheet" href="/src/index.css" />
+    <title>거울을 보지 마세요</title>
   </head>
   <body>
+    <main id="entry-screen" class="stage-shell stage-entry" data-booting>
+      <div id="entry-desktop" class="access-layout">
+        <div class="access-copy">
+          <h1 class="welcome-title">거울을 보지 마세요</h1>
+          <section id="entry-manual" class="entry-manual" tabindex="-1" aria-label="플레이 방법">
+            <p class="entry-goal">거울 속 손을 이기고 탈출하세요.</p>
+            <ul class="entry-rules">
+              <li>웹캠에 한 손을 보여주세요.</li>
+              <li>주먹을 쥐면 시작합니다. 10초 뒤엔 자동으로 시작합니다.</li>
+              <li>마지막 ‘보!’에 수를 내세요.</li>
+            </ul>
+            <button id="entry-expand" class="entry-expand" type="button" hidden>한 번에 읽기</button>
+          </section>
+          <div class="entry-start">
+            <button id="boot-start" class="stage-button" type="button" disabled>카메라 켜고 시작</button>
+            <a id="boot-reload" class="stage-button" href="./" hidden>다시 불러오기</a>
+            <p id="boot-status" role="status">복도를 불러오는 중…</p>
+          </div>
+        </div>
+        <footer class="access-footer">
+          <p>갑자기 놀라는 장면과 붉은빛 깜박임이 있습니다. 소리를 켜 주세요.
+            <button id="entry-sound" class="stage-link" type="button" disabled>소리 확인</button>
+          </p>
+          <p>영상과 손 좌표는 저장하거나 전송하지 않습니다.</p>
+          <small>「괴담에 떨어져도 출근을 해야 하는구나」 비공식 비영리 팬 창작</small>
+        </footer>
+      </div>
+      <div id="entry-mobile" class="access-layout" hidden>
+        <div class="access-copy">
+          <h1>PC에서 열어 주세요</h1>
+          <p>웹캠과 소리가 필요합니다.</p>
+        </div>
+      </div>
+    </main>
     <div id="root"></div>
+    <script>
+      const entry = document.getElementById('entry-screen')
+      const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+        || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+      if (mobile) {
+        document.getElementById('entry-desktop').hidden = true
+        document.getElementById('entry-mobile').hidden = false
+      } else {
+        const manual = document.getElementById('entry-manual')
+        const expand = document.getElementById('entry-expand')
+        const motion = matchMedia('(prefers-reduced-motion: reduce)')
+        let revisiting = false
+        try {
+          revisiting = localStorage.getItem('mirror-vn:seen-manual') === '1'
+          localStorage.setItem('mirror-vn:seen-manual', '1')
+        } catch { /* The game can run with browser storage disabled. */ }
+
+        function showAll() {
+          manual.removeAttribute('data-revealing')
+          expand.hidden = true
+        }
+
+        if (!revisiting && !motion.matches) {
+          manual.setAttribute('data-revealing', '')
+          expand.hidden = false
+          manual.addEventListener('animationend', event => {
+            if (event.target === manual.querySelector('li:last-child')) showAll()
+          })
+          expand.addEventListener('click', event => {
+            showAll()
+            if (!event.detail) manual.focus()
+          })
+          document.getElementById('boot-start').addEventListener('click', showAll)
+          window.addEventListener('pageshow', event => {
+            if (event.persisted) showAll()
+          })
+          motion.addEventListener('change', showAll, { once: true })
+        }
+
+        window.addEventListener('error', ({ target }) => {
+          if (!entry.hasAttribute('data-booting')) return
+          if (target !== window && !(target instanceof HTMLScriptElement && target.type === 'module')) return
+          document.getElementById('boot-status').textContent = '게임을 불러오지 못했습니다.'
+          document.getElementById('boot-start').hidden = true
+          document.getElementById('boot-reload').hidden = false
+        }, true)
+      }
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -69,6 +69,11 @@ export class GhostController {
       const scissorsNow = raw === 'scissors' || (this.action === 'hesitate' && gesture === 'scissors')
       next = scissorsNow ? IDLE_RESPONSE.scissors : 'mirror'
     }
+    return this.animate(nowMs, next, scissors, mine, mode === 'round' && raw !== 'paper' && raw !== 'none')
+  }
+
+  /** 게임에서는 엔진이 동작을 정하고 이 메서드는 자세만 보간한다. */
+  animate(nowMs: number, next: GhostAction, scissors: ScissorsKind | null, mine: FlexAngles, holdMirror = false): GhostOutput {
     if (next !== this.action) {
       this.action = next
       this.since = nowMs
@@ -83,7 +88,7 @@ export class GhostController {
       case 'mirror':
         // 판에서는 보(또는 모양 미인식)일 때만 따라 한다. 다른 모양이 디바운스를 기다리는 동안
         // 따라 하면 귀신 손이 가위·주먹을 먼저 내 버린다 → 직전 모양을 잡고 기다린다.
-        base = mode === 'round' && raw !== 'paper' && raw !== 'none' ? clone(this.last) : clone(mine)
+        base = holdMirror ? clone(this.last) : clone(mine)
         break
       case 'open': {
         const k = ease(t / GHOST_OPEN_MS)

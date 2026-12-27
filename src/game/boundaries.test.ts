@@ -3,16 +3,11 @@ import { run, step, type GameEvent, type GameState } from './engine'
 import { Play, type EventNoT } from './testPlay'
 
 describe('YEO-2738 판정 경계', () => {
-  it('첫 준비에서 하단 이탈하고 돌아와도 묶이지 않는다', () => {
-    const p = new Play().toStage1().pocket(2500)
-    expect(p.state.bound).toBe(false)
-  })
-
-  it('첫 입력을 연 뒤 후보를 3초 동안 유지해야 수를 확정한다', () => {
-    const p = new Play().toStage1().show('rock').send({ type: 'round-call' }).wait(2999)
+  it('준비 전부터 주먹이어도 판이 열린 뒤 400ms를 센다', () => {
+    const p = new Play().toStage1().show('rock').wait(2500).send({ type: 'round-call' })
+    expect(p.wait(399).state.duel?.phase).toBe('prepare')
+    expect(p.wait(1).state.duel?.phase).toBe('beats')
     expect(p.state.rounds).toHaveLength(0)
-    p.wait(1)
-    expect(p.state.rounds).toMatchObject([{ hand: 'rock', outcome: 'lose' }])
   })
 
   it('세 번 비긴 뒤 13번에서도 두 문은 닫혀 있다', () => {
@@ -22,13 +17,13 @@ describe('YEO-2738 판정 경계', () => {
   })
 
   it('질문에 들어간 뒤 아직 선택지가 열리기 전이면 10초가 지나도 기다린다', () => {
-    const p = new Play().toStage2().show('rock').toNextBeat().wait(12_000)
+    const p = new Play().toStage2().show('rock').finishChoice().wait(12_000)
     expect(p.scene).toBe('question')
   })
 
-  it('박자 정각의 표본을 tick 호출 순서에 무관하게 사용한다', () => {
-    const p = new Play().toStage2().show('paper')
-    const t = p.state.stage2.nextBeatAt!
+  it('마감 정각의 표본을 tick 호출 순서에 무관하게 사용한다', () => {
+    const p = new Play().toStage2().show('rock').wait(3200).show('rock').wait(400).show('rock')
+    const t = p.t + 100
     const tick: GameEvent = { type: 'tick', t }
     const hand: GameEvent = { type: 'hand', t, present: true, gesture: 'rock' }
     const expected = run([hand], p.state)
@@ -38,7 +33,7 @@ describe('YEO-2738 판정 경계', () => {
   })
 
   it('11번 목표 완료 정각에 떨어져도 성공한다', () => {
-    const p = new Play().toStage2().pocket(2500).toNextBeat().presented()
+    const p = new Play().toStage2().catchAndWin().presented()
       .send({ type: 'hold-button', inside: true })
     const t = p.t + p.state.hold.requiredMs
     const out = run([{ type: 'hold-button', t, inside: false }], p.state)
@@ -47,7 +42,7 @@ describe('YEO-2738 판정 경계', () => {
   })
 
   it('11번 이탈 500ms 정각의 복귀에도 1회를 센다', () => {
-    const p = new Play().toStage2().pocket(2500).toNextBeat().presented()
+    const p = new Play().toStage2().catchAndWin().presented()
       .send({ type: 'hold-button', inside: true }).wait(1500)
       .send({ type: 'hold-button', inside: false })
     const out = run([{ type: 'hold-button', t: p.t + 500, inside: true }], p.state)
@@ -89,63 +84,14 @@ describe('탑승과 1단계 입력 창', () => {
     expect(state.panel.pressedFloor).toBe(scene === 'panel-ride' ? 7 : null)
   })
 
-  it.each([2999, 3000, 3001])('새 수를 고르는 시각 %dms에 이전 수 유지가 끝났는지 판정한다', (offset) => {
-    const p = new Play().toStage1().show('rock').send({ type: 'round-call' })
-    const t = p.t + offset
-    const { state, effects } = atBoundary(p.state, t, { type: 'hand', present: true, gesture: 'paper' })
-    expect(state.rounds.map(r => r.hand)).toEqual(offset < 3000 ? [] : ['rock'])
-    expect(effects.filter(e => e.type === 'round')).toHaveLength(offset < 3000 ? 0 : 1)
-    if (offset < 3000) {
-      const result = atBoundary(state, t + 3000)
-      expect(result.state.rounds).toMatchObject([{ hand: 'paper', outcome: 'draw' }])
-    }
-  })
-
-  it('가위 후보가 그대로면 새 가위 종류가 안정되는 순간 3초 유지를 인정한다', () => {
-    const p = new Play().toStage1().send({ type: 'hand', present: true, gesture: null, candidate: 'scissors' })
-      .send({ type: 'round-call' })
-    const t = p.t
-    p.sendAt(t + 300, { type: 'hand', present: true, gesture: 'scissors', candidate: 'scissors' })
-    p.sendAt(t + 2999, { type: 'hand', present: true, gesture: null, candidate: 'scissors' }).wait(1)
-    expect(p.state.rounds).toHaveLength(0)
-    const result = atBoundary(p.state, t + 3299, { type: 'hand', present: true, gesture: 'scissors', candidate: 'scissors' })
-    expect(result.state.rounds).toMatchObject([{ hand: 'scissors' }])
-  })
-
-  it.each([9999, 10000, 10001])('현재 수가 %dms에 안정되면 마감 포함 여부에 따라 한 판만 기록한다', (offset) => {
-    const p = new Play().toStage1().show(null).send({ type: 'round-call' })
-    const t = p.t
-    const result = atBoundary(p.state, t + offset, { type: 'hand', present: true, gesture: 'paper' })
-    const final = offset === 9999 ? atBoundary(result.state, t + 10_000) : result
-    expect(final.state.rounds).toMatchObject(offset > 10_000
-      ? [{ hand: null, outcome: 'lose', reason: 'stall' }]
-      : [{ hand: 'paper', outcome: 'draw' }])
-    expect(final.effects.filter(e => e.type === 'round')).toHaveLength(1)
-  })
-
-  it('5초 정각에 확정하면 재촉 쾅과 같은 창의 중복 호출을 버린다', () => {
-    const p = new Play().toStage1().show(null).send({ type: 'round-call' }).wait(2000).show('rock')
-    const { state, effects } = atBoundary(p.state, p.t + 3000, { type: 'round-call' })
-    expect(state.stage1.callAt).toBeNull()
-    expect(effects.map(e => e.type)).toEqual(['round', 'floor', 'door'])
-  })
-
-  it('미확정 후보로 10초에 닿으면 빈 패이며 같은 시각의 소실 종료보다 앞선다', () => {
-    const p = new Play().toStage1().show(null).send({ type: 'round-call' })
-    p.wait(5000).hide()
-    const { state, effects } = atBoundary(p.state, p.t + 5000)
-    expect(state).toMatchObject({ scene: 'stage1', ending: null, rounds: [{ hand: null, outcome: 'lose', reason: 'stall' }] })
-    expect(effects.filter(e => e.type === 'round')).toHaveLength(1)
-    expect(state.hand).toMatchObject({ lostSince: null, lostMs: 0, pocketSince: null })
-    const q = new Play().toStage1().show(null).send({ type: 'round-call' }).wait(9800)
-      .send({ type: 'hand', present: true, gesture: null, candidate: 'rock' })
-    expect(atBoundary(q.state, q.t + 200).state.rounds).toMatchObject([{ hand: null, reason: 'stall' }])
-  })
-
-  it('재촉 쾅과 소실 경고가 동시에 오면 소실 동작만 낸다', () => {
-    const p = new Play().toStage1().show(null).send({ type: 'round-call' }).wait(2000).hide()
-    const { effects } = atBoundary(p.state, p.t + 3000)
-    expect(effects).toEqual([{ type: 'hand-lost-warning', on: true }])
+  it.each([349, 350, 351])('보! 뒤 %dms에 바꾼 수와 마감 표본의 순서', offset => {
+    const p = new Play().toStage1().show('rock').send({ type: 'round-call' }).wait(3200)
+    p.show('rock').wait(offset).show('scissors')
+    const { state, effects } = atBoundary(p.state, p.t + 500 - offset,
+      { type: 'hand', present: true, gesture: 'scissors' })
+    expect(state.rounds.length).toBe(offset <= 350 ? 1 : 0)
+    expect(effects.filter(e => e.type === 'round')).toHaveLength(state.rounds.length)
+    if (offset > 350) expect(state.duel?.attempt).toBe(2)
   })
 
   it.each([
@@ -162,118 +108,19 @@ describe('탑승과 1단계 입력 창', () => {
     )
   })
 
-  it.each(['W', 'DW', 'LW', 'DDW', 'DLW', 'LDW', 'LLW'])('%s의 묶은 승으로 층과 문을 더 바꾸지 않는다', (route) => {
+  it.each(['W', 'DW', 'LW', 'DDW', 'DLW', 'LDW', 'LLW'])('%s의 붙잡기 승으로 층과 문을 더 바꾸지 않는다', (route) => {
     const p = new Play().toStage1()
     for (const outcome of route.slice(0, -1)) p.round1(outcome === 'L' ? 'rock' : 'paper')
     const { floor, doorStage } = p.state
-    p.send({ type: 'round-call' }).pocket(2500, null)
-    const { state, effects } = atBoundary(p.state, p.t + 3000)
-    expect(state).toMatchObject({ scene: 'no3', origin: 1, floor, doorStage })
-    expect(state.rounds.at(-1)).toMatchObject({ hand: 'scissors-bound', outcome: 'win' })
-    expect(effects.map(e => e.type)).toEqual(['glass-bang', 'round', 'scene'])
-  })
-
-  it.each([
-    [2499, false, null], [2500, true, null], [4999, true, null],
-    [5000, true, null], [5001, false, 'end-jumpscare'],
-  ])('하단 이탈 %dms에 복귀하면 묶음 %s, 엔딩 %s', (offset, bound, ending) => {
-    const p = new Play().toStage1().show(null).send({ type: 'round-call' }).wait(1).hide('bottom')
-    const { state, effects } = atBoundary(p.state, p.t + offset, { type: 'hand', present: true, gesture: null })
-    expect(state).toMatchObject({ bound, ending })
-    expect(effects.filter(e => e.type === 'bound')).toHaveLength(bound ? 1 : 0)
-  })
-
-  it('판간 휴식에서 하단 후보가 없고 I+8 이탈도 마감 뒤에는 묶이지 않는다', () => {
-    const p = new Play().toStage1().round1('paper').hide('bottom').wait(3000)
-    expect(p.state.hand.pocketSince).toBeNull()
-    p.send({ type: 'round-call' }).wait(1000).show(null).wait(7000).hide('bottom').wait(2000)
-    expect(p.state.rounds.at(-1)).toMatchObject({ reason: 'stall' })
-    expect(p.state.hand.pocketSince).toBeNull()
-    p.wait(500).show(null)
-    expect(p.state.bound).toBe(false)
-    expect(p.effects.filter(e => e.type === 'bound')).toHaveLength(0)
+    p.catchAndWin()
+    expect(p.state).toMatchObject({ scene: 'no10', origin: 1, floor, doorStage })
+    expect(p.state.rounds.at(-1)).toMatchObject({ hand: 'scissors', caught: true, outcome: 'win' })
   })
 })
 
-describe('2단계 박자와 질문', () => {
-  describe.each(['no13', 'realization'] as const)('%s에서 2단계 시작', (scene) => {
-    it.each([-1, 0, 1])('시작 기준 %ims 하단 이탈부터 복귀·첫 박자까지 판정한다', (offset) => {
-      const p = new Play().toStage1().round1('paper').round1('paper').round1('paper')
-      if (scene === 'realization') {
-        p.presented().show('rock').toNextBeat().readyQuestion().send({ type: 'answer', choice: 'truth' })
-      }
-      expect(p.scene).toBe(scene)
-      const start = 25_000
-      const exit = { type: 'hand', present: false, gesture: null, exit: 'bottom' } as const
-      let state = p.state
-      if (offset < 0) state = atBoundary(state, start + offset, exit).state
-      const opening = atBoundary(state, start, { type: 'presented' }, ...(offset === 0 ? [exit] : []))
-      expect(opening.state.scene).toBe('stage2')
-      state = offset > 0 ? atBoundary(opening.state, start + offset, exit).state : opening.state
-      const returned = atBoundary(state, start + offset + 2500, { type: 'hand', present: true, gesture: 'rock' })
-      expect(returned.effects.filter(e => e.type === 'bound')).toHaveLength(offset < 0 ? 0 : 1)
-      const judged = atBoundary(returned.state, start + 3000)
-      expect(judged.state.scene).toBe(offset < 0 ? 'question' : 'no3')
-      expect(judged.state.rounds.at(-1)).toMatchObject(offset < 0
-        ? { hand: 'rock', outcome: 'lose' }
-        : { hand: 'scissors-bound', outcome: 'win' })
-    })
-  })
-
-  it('박자 정각에는 마지막 손 표본만 쓰고 같은 묶음의 선택으로 새 질문을 열지 않는다', () => {
-    const p = new Play().toStage2()
-    const result = atBoundary(p.state, p.state.stage2.nextBeatAt!,
-      { type: 'hand', present: true, gesture: 'paper' },
-      { type: 'question-ready' },
-      { type: 'answer', choice: 'truth' },
-      { type: 'hand', present: true, gesture: 'rock' },
-    )
-    expect(result.state).toMatchObject({ scene: 'question', questionReadyAt: null, answers: 0 })
-    expect(result.effects.filter(e => e.type === 'round')).toMatchObject([{ round: { hand: 'rock', outcome: 'lose' } }])
-    expect(result.effects.filter(e => e.type === 'beat')).toHaveLength(1)
-  })
-
-  it.each([1499, 1500, 1501])('박자에 미확정, 재검출 뒤 %dms에 안정화', (offset) => {
-    const p = new Play().toStage2().show(null).toNextBeat()
-    const t = p.t
-    p.wait(300).hide().wait(700).show(null)
-    const r = atBoundary(p.state, t + offset, { type: 'hand', present: true, gesture: 'paper' })
-    expect(r.state.rounds.at(-1)).toMatchObject(offset === 1501
-      ? { hand: null, reason: 'beat-miss' }
-      : { hand: 'paper', outcome: 'draw' })
-    expect(r.effects.filter(e => e.type === 'round')).toHaveLength(1)
-  })
-
-  it.each([
-    [3999, 5499, 'draw'], [4000, 5500, 'draw'], [4001, 5500, 'lose'], [4000, 5501, 'lose'],
-  ])('최초 검출 B+%dms, 안정 B+%dms → %s', (seen, stable, outcome) => {
-    const p = new Play().toStage2()
-    const b = p.state.stage2.nextBeatAt!
-    p.sendAt(b - 500, { type: 'hand', present: false, gesture: null })
-    const first = atBoundary(p.state, b + seen, { type: 'hand', present: true, gesture: null })
-    const last = atBoundary(first.state, b + stable, { type: 'hand', present: true, gesture: 'paper' })
-    expect(last.state.rounds.at(-1)).toMatchObject(outcome === 'draw'
-      ? { stage: 2, outcome, hand: 'paper' }
-      : { stage: 2, outcome, reason: 'beat-miss' })
-    expect(last.state.stage2.misses).toBe(outcome === 'draw' ? 0 : 1)
-  })
-
-  it.each([
-    [1001, 'end-jumpscare'], [1000, 'question'], [999, 'question'],
-  ])('B−%dms부터 계속 손이 없으면 먼저 닿은 마감으로 %s', (beforeBeat, scene) => {
-    const p = new Play().toStage2()
-    const b = p.state.stage2.nextBeatAt!
-    p.sendAt(b - beforeBeat, { type: 'hand', present: false, gesture: null })
-    const { state, effects } = atBoundary(p.state, b + 4000)
-    expect(state.scene).toBe(scene)
-    expect(effects.filter(e => e.type === 'scene')).toMatchObject([
-      { on: scene === 'question' ? 'stage2-lose' : 'hand-lost-scare' },
-    ])
-    expect(effects.filter(e => e.type === 'beat-miss')).toHaveLength(scene === 'question' ? 1 : 0)
-  })
-
+describe('2단계 선택과 질문', () => {
   it.each([9999, 10000, 10001])('Q+%dms 응답에서 준비 전 클릭·중복 준비·두 번째 선택을 무시한다', (offset) => {
-    const p = new Play().toStage2().show('rock').toNextBeat().wait(11_000)
+    const p = new Play().toStage2().show('rock').finishChoice().wait(11_000)
       .send({ type: 'answer', choice: 'lie' }).readyQuestion()
     const q = p.t
     expect(p.state.questionReadyAt).toBe(q)
@@ -289,41 +136,12 @@ describe('2단계 박자와 질문', () => {
     ])
   })
 
-  it.each([500, 1000])('박자 %dms 전 하단 이탈 뒤 첫 미응답이면 후보를 폐기하고 새 5초를 준다', (beforeBeat) => {
-    const p = new Play().toStage2()
-    const b = p.state.stage2.nextBeatAt!
-    p.sendAt(b - beforeBeat, { type: 'hand', present: false, gesture: null, exit: 'bottom' })
-      .sendAt(b + 4000, { type: 'tick' })
-    expect(p.state).toMatchObject({ scene: 'question', hand: {
-      lostMs: 4000 + beforeBeat, lostSince: null, lostWarned: false, lostScratched: false, pocketSince: null,
-    } })
-    p.readyQuestion().send({ type: 'answer', choice: 'truth' }).wait(20_000).presented()
-    expect(p.state.hand.lostMs).toBe(0)
-    expect(p.state.stage2).toMatchObject({ losses: 1, misses: 1, nextBeatAt: p.t + 3000 })
-    expect(p.state.rounds.at(-1)).toMatchObject({ stage: 2, reason: 'beat-miss' })
-    expect(atBoundary(p.state, p.t + 4999).state.scene).toBe('stage2')
-    expect(atBoundary(p.state, p.t + 5000).state.ending).toBe('end-jumpscare')
-    const returned = atBoundary(p.state, p.t + 5000, { type: 'hand', present: true, gesture: 'paper' })
-    expect(returned.state).toMatchObject({ scene: 'stage2', bound: false, hand: { lostMs: 0 } })
-  })
 
-  it('패와 진실을 거쳐도 미응답 누적이 남아 두 번째 미응답은 질문 없이 사망한다', () => {
-    const p = new Play().toStage2().show(null).toNextBeat().wait(1500)
-      .readyQuestion().send({ type: 'answer', choice: 'truth' }).presented()
-      .show('rock').toNextBeat().readyQuestion().send({ type: 'answer', choice: 'truth' }).presented()
-      .show(null).toNextBeat()
-    const { state, effects } = atBoundary(p.state, p.t + 1500)
-    expect(state).toMatchObject({ scene: 'end-death', answers: 2, redLight: 2, stage2: { losses: 2, misses: 2 } })
-    expect(effects).toMatchObject([
-      { type: 'beat-miss', count: 2 }, { type: 'round', round: { reason: 'beat-miss' } },
-      { type: 'scene', on: 'beat-miss-twice' },
-    ])
-  })
 })
 
 describe('11번 접촉, 이탈과 성공', () => {
   function atHold() {
-    return new Play().toStage2().pocket(2500).toNextBeat().presented()
+    return new Play().toStage2().catchAndWin().presented()
       .send({ type: 'hold-button', inside: true })
   }
 
@@ -361,7 +179,7 @@ describe('11번 접촉, 이탈과 성공', () => {
   })
 
   it('정렬이 끝나는 t의 검지 표본이 오래된 접촉 상태를 대신한다', () => {
-    const p = new Play().toStage2().pocket(2500).toNextBeat()
+    const p = new Play().toStage2().catchAndWin()
     const r = atBoundary(p.state, p.t + 4000,
       { type: 'presented' }, { type: 'hold-button', inside: false }, { type: 'hold-button', inside: true },
     )
@@ -381,17 +199,17 @@ describe('11번 접촉, 이탈과 성공', () => {
     expect(run(dense, p.state)).toEqual(expected)
   })
 
-  const originalDeadline = 59_051.68
+  const originalDeadline = 79051.68
 
   function atHoldAfterTwoDrops() {
-    return new Play().toStage2().show('rock').toNextBeat()
+    return new Play().toStage2().show('rock').finishChoice()
       .readyQuestion().send({ type: 'answer', choice: 'truth' }).presented()
-      .pocket(2500).toNextBeat()
-      .sendTogether(23_051.68, { type: 'presented' }, { type: 'hold-button', inside: true })
-      .sendAt(24_551.68, { type: 'hold-button', inside: false })
-      .sendAt(25_051.68, { type: 'hold-button', inside: true })
-      .sendAt(25_551.68, { type: 'hold-button', inside: false })
-      .sendAt(26_051.68, { type: 'hold-button', inside: true })
+      .catchAndWin()
+      .sendTogether(43051.68, { type: 'presented' }, { type: 'hold-button', inside: true })
+      .sendAt(44551.68, { type: 'hold-button', inside: false })
+      .sendAt(45051.68, { type: 'hold-button', inside: true })
+      .sendAt(45551.68, { type: 'hold-button', inside: false })
+      .sendAt(46051.68, { type: 'hold-button', inside: true })
   }
 
   it.each([-1, 0, 1])('짧은 소수 시각 이탈을 거쳐 원래 완료 시각 기준 %ims에 다시 이탈한다', (offset) => {
@@ -399,8 +217,8 @@ describe('11번 접촉, 이탈과 성공', () => {
     expect(p.state.hold).toMatchObject({ requiredMs: 35_000, drops: 2, completeAt: originalDeadline })
     const finalExit = originalDeadline + offset
     const attempts: GameEvent[] = [
-      { type: 'hold-button', t: 26_146.30, inside: false },
-      { type: 'hold-button', t: 26_338.92, inside: true },
+      { type: 'hold-button', t: 46146.3, inside: false },
+      { type: 'hold-button', t: 46338.92, inside: true },
       { type: 'hold-button', t: finalExit, inside: false },
       { type: 'tick', t: finalExit + 500 },
     ]
