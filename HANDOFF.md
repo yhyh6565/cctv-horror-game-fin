@@ -1,6 +1,6 @@
 # mirror-vn — HANDOFF
 
-Last session: 2026-12-21 | Status: **active — 04A 로컬 연결 완료, HUD·공간 확인 대기** | Branch: main (문서)
+Last session: 2026-12-27 | Status: **active — [04A 장면별 정보 구성](docs/player-journey.md#hud-flow) 정리, 기존 로컬 HUD는 비교용** | Branch: main (문서)
 
 ## Where we left off
 
