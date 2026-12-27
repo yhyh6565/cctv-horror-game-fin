@@ -1,15 +1,21 @@
-# 거울을 보지 마세요 — 시나리오
+# 거울을 보지 마세요 · 시나리오와 문안
 
-비공식 팬 창작 인터랙티브 게임 각색. 의식서 원문은 싣지 않는다. 화면 문장은 아래의 [플레이 설계](player-journey.md) 절에 해당 장면의 순서와 함께 둔다. 판정과 무관한 공간 소품 문안은 여기에 둔다.
+비공식 팬 창작 인터랙티브 게임 각색이다. 의식서 원문은 싣지 않는다. 장면에서 누가 말하고 플레이어가 무엇을 읽는지에 따라 문안을 구분한다. 실제 판정과 시각은 [플레이 설계](player-journey.md)를 따른다.
 
-| 구간 | 화면 문안 |
-|---|---|
-| 로딩·경고·장치·손 확인 | [준비와 복구](player-journey.md#access) |
-| 복도·탑승·자동 상승 | [호출과 탑승](player-journey.md#ride) |
-| 주먹 준비·세 박자·결과 독백 | [대결](player-journey.md#first), [방 변화](player-journey.md#room) |
-| 이상층·귀신의 핏글씨 | [2라운드](player-journey.md#second), [응답](player-journey.md#question) |
-| 승리와 귀환 | [경로](player-journey.md#routes), [객실 거울](player-journey.md#glass), [버티기](player-journey.md#hold) |
-| 결말과 재시도 | [여섯 결말](player-journey.md#ends), [엔딩 이후](player-journey.md#retry) |
+## 장면별 전달 주체
+
+| 구간 | 플레이어가 읽는 내용 | 표시 기준 |
+|---|---|---|
+| 로딩·경고 | 놀람·점멸과 소리, 목표와 웹캠 조작, 주먹 준비와 자동 시작, 마지막 수를 내는 법 | [설명서와 직접 시작](player-journey.md#access) |
+| 카메라·손 확인 | 현재 막힌 원인과 복구 행동, 두 가위 자세와 거리 확인 | [장치별 복구 문안](player-journey.md#access) |
+| 복도·탑승 | 수리 안내문과 호출, 아무 층도 누르지 않았는데 올라가는 상황을 짚는 독백 | [호출과 탑승](player-journey.md#ride) |
+| 준비 | 남은 시간은 ‘준비 10초’ 형식으로 표시한다. 라운드에 맞춰 실제 남은 초를 사용한다. | [마감 예고](player-journey.md#countdown) |
+| 세 박자 | ‘가위’, ‘바위’, ‘보!’는 거울 위에서 읽힌다. 시스템은 수 미인식과 손 복귀처럼 필요한 예외만 알린다. | [박자](player-journey.md#first) · [재시도](player-journey.md#unreadable) |
+| 결과 | 상단 시스템은 ‘승리’, ‘패배’, ‘비김’으로 판정을 알린다. 두 수는 손 태그에 쓴다. 주인공의 반응은 하단에 둔다. | [동시 공개](player-journey.md#outcome) · [방 변화](player-journey.md#room) |
+| 이상층·귀신 질문 | 바뀌는 규칙은 중앙에서 읽고 넘긴다. 패배한 뒤에는 귀신의 질문을 유리의 핏글씨로 읽는다. | [2라운드](player-journey.md#second) · [응답](player-journey.md#question) |
+| 두 승리 | 첫 라운드는 계단으로 돌아간다. 두 번째 라운드는 한 가지를 묻고 김서린 거울에 쓰이는 답을 읽는다. | [경로](player-journey.md#routes) · [객실 거울](player-journey.md#glass) |
+| 버티기 | 검지로 열림 버튼을 누르는 방법과 유지 조건을 읽고 계속한다. | [버티기](player-journey.md#hold) |
+| 결말 | 마지막 이미지와 크레딧, 재시도 선택을 구분한다. | [여섯 결말](player-journey.md#ends) · [엔딩 이후](player-journey.md#retry) |
 
 ## 복도 수리 안내문
 

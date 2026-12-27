@@ -1,10 +1,12 @@
 # mirror-vn — HANDOFF
 
-Last session: 2026-12-27 | Status: **active — [04A 장면별 정보 구성](docs/player-journey.md#hud-flow) 정리, 기존 로컬 HUD는 비교용, 로딩 설명서와 예외 안내 분리, 거울 가림 기준은 설계에 반영** | Branch: main (문서)
+Last session: 2026-12-27 | Status: **active — [04A 정보 체계](docs/player-journey.md#hud-flow)와 [결과 표시](docs/player-journey.md#outcome) 확정, 로컬 HUD는 이전 기준** | Branch: main (문서)
 
 ## Where we left off
 
-Orca #401에서 첫 실행부터 여섯 엔딩·크레딧·재시도까지 [플레이 설계](docs/player-journey.md)를 [PRD](docs/PRD.md)에 연결했다. [구현 인계](docs/implementation-guide.md)에 코드 경계와 회귀 검증을 정리했다. 04A의 확정 조작과 판정은 로컬 본편에 들어갔다. 04C 조명 시안은 승인받았고 본편 연동은 남았다. [04B 대표 장면 제작 기준](docs/implementation-guide.md#art-method)과 [HUD·공간 확인 기준](docs/implementation-guide.md#hud-art-review)을 따른다. 실제 손과 소리를 켠 정상 속도 검증이 남았다.
+[기획](docs/PRD.md)에서 [플레이 설계](docs/player-journey.md), [공간](docs/space-layout.md), [시나리오](docs/scenario.md), [구현 인계](docs/implementation-guide.md), [결정 기준](docs/DECISIONS.md)으로 이어진다. [12월 21일 보관본](docs/outdated-2026-12-21.md)과 [12월 27일 개정 직전 원문](docs/outdated-2026-12-27.md)은 과거 기록이다.
+
+04A 로컬 본편은 조작·판정, 상단 안내 고정과 CCTV 페더까지 반영했다(Orca #401, 04a-fixed-guide-feather). 로딩 설명서, 정상 대결 중 반복 안내 제거, 준비 마감 강조, 상단 판정과 양손 태그 분리는 이번 설계 기준으로 다시 대조해야 한다. 귀신 주먹이 추적선을 벗어나는 자세와 실제 손·소리 검증이 남았다.
 
 손·거울 실험은 main 반영(PR #7·#8). YEO-2711 외형은 승인된 CC0 피부와 손목 6cm를 기준으로 하며, 근접 디테일은 YEO-2712에서 확인한다([PRD §11](docs/PRD.md#11-손)).
 
@@ -12,9 +14,11 @@ Orca #401에서 첫 실행부터 여섯 엔딩·크레딧·재시도까지 [플�
 
 Linear [YEO-2700](https://linear.app/yeonhee-do/issue/YEO-2700)의 담당 티켓과 선행 관계를 따른다. 04A 작업본과 04C 증분을 가져올 때 공유 공간 패치를 중복 적용하지 않는다.
 
-## Open decisions
+04A는 두 창에서 정보가 나타나고 사라지는 시점을 비교하고 [대결 시간](docs/player-journey.md#duel-time)에 맞춰 접촉 후 주먹 전환과 준비 마감 직전 자동 시작을 실기로 확인한다. 기존 3차 시안과 04A 패치는 보존했다.
 
-[실패 연출](docs/player-journey.md#failure)은 확정했다. [99번 마지막 손](docs/player-journey.md#swapped)은 직접 조작 가능하며 무입력 시에도 자동 종료한다. [대결 시간 시험값](docs/player-journey.md#duel-time)은 e12513에서 정했다. 실제 손으로 접촉 후 주먹 전환과 준비 마감 직전의 자동 시작을 확인해야 한다. [개정 전 문서](docs/outdated-2026-12-21.md)는 구현 기준에서 제외한다. 이전 3차 시안은 보존했고, 04A 로컬 연결분은 분리 가능한 패치로 남겼다.
+04B는 연희가 착수를 요청하면 Astra High로 [거울 앞 대표 장면](docs/implementation-guide.md#art-method)을 만들고 승인 후 전체 공간으로 확대한다. 04C는 조명 시안 승인 후 본편 연동이 남았다. [최종 화면 검토](docs/implementation-guide.md#hud-art-review)는 조명 통합 뒤 진행한다.
+
+[실패 연출](docs/player-journey.md#failure)과 [99번 마지막 손](docs/player-journey.md#swapped)은 확정했다. 마지막 손은 직접 조작 가능하고 무입력 시에도 자동 종료한다.
 
 ## 사람 몫
 - 없음
