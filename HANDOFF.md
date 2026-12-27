@@ -1,12 +1,12 @@
 # mirror-vn — HANDOFF
 
-Last session: 2026-12-27 | Status: **active — [04A 정보 체계](docs/player-journey.md#hud-flow)와 [결과 표시](docs/player-journey.md#outcome) 확정, 로컬 HUD는 이전 기준** | Branch: main (문서)
+Last session: 2026-12-27 | Status: **active — [04A 정보 체계](docs/player-journey.md#hud-flow)와 [결과 표시](docs/player-journey.md#outcome) 확정, 04A 진입 화면 수정 중, [05A 농도 02](docs/implementation-guide.md#holo-02) 승인** | Branch: main (문서)
 
 ## Where we left off
 
 [기획](docs/PRD.md)에서 [플레이 설계](docs/player-journey.md), [공간](docs/space-layout.md), [시나리오](docs/scenario.md), [구현 인계](docs/implementation-guide.md), [결정 기준](docs/DECISIONS.md)으로 이어진다. [12월 21일 보관본](docs/outdated-2026-12-21.md)과 [12월 27일 개정 직전 원문](docs/outdated-2026-12-27.md)은 과거 기록이다.
 
-04A 로컬 본편은 조작·판정, 상단 안내 고정과 CCTV 페더까지 반영했다(Orca #401, 04a-fixed-guide-feather). 로딩 설명서, 정상 대결 중 반복 안내 제거, 준비 마감 강조, 상단 판정과 양손 태그 분리는 이번 설계 기준으로 다시 대조해야 한다. 귀신 주먹이 추적선을 벗어나는 자세와 실제 손·소리 검증이 남았다.
+04A 로컬 본편은 로딩 설명서, 반복 안내 제거, 준비 마감 강조, 상단 판정과 양손 태그 분리까지 반영했다(#401, 04a-loading-verdict). 설명서 순차 표시와 손 확인 화면을 수정 중이다. 첫 대결 6초 대기, 재탑승 생략과 13번 자동 진행, 연속 보 강제 패배를 설계와 맞춰야 한다. 귀신 주먹이 추적선을 벗어나는 자세와 실제 손·소리 검증이 남았다.
 
 손·거울 실험은 main 반영(PR #7·#8). YEO-2711 외형은 승인된 CC0 피부와 손목 6cm를 기준으로 하며, 근접 디테일은 YEO-2712에서 확인한다([PRD §11](docs/PRD.md#11-손)).
 
