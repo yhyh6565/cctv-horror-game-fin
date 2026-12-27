@@ -1,28 +1,42 @@
 import { DOOR, DOOR_MOVE_S, DOOR_STAGES, NORMAL_DOOR_MOVE_S } from '../components/space/layout'
-import { HAND_LOST_SCARE_S, HAND_LOST_WARN_S, STAGE1_STALL_LOSE_S } from '../game/config'
-import { createGame, step, type Effect, type GameEvent, type RoundLog } from '../game/engine'
+import { answerFor, GLASS_LIMIT, lengthOfQuestion } from './answerPool'
+import { QUESTION_TIMEOUT_S, STAGE1_FLOORS, STAGE1_STALL_LOSE_S } from '../game/config'
+import { choiceSeconds, createGame, step, type Effect, type GameEvent, type RoundLog } from '../game/engine'
 import type { DuelDoorStage } from '../game/rules'
 import type { SceneId } from '../game/transitions'
 
-export const WALK = { approach: 1100, doorOpen: 1260, board: 1800, turn: 1450, exit: 1900, scare: 2000 } as const
+// Visual comparison only. Neither variant changes the scene or the clock.
+export const CRACK_STUDY = import.meta.env.DEV && typeof location !== 'undefined' && new URLSearchParams(location.search).has('crack')
+export const WALK = { noticeApproach: 1550, noticeHold: 3420, noticePullback: 680, approach: 1100, doorOpen: 1260, board: 1800, turn: 1450, exit: 1900, scare: 2000 } as const
+export const GLASS = {
+  empty: 15000, writing: 45000, warning: 10000, reveal: 1500, read: 3000,
+  walkBack: 4000, turnBack: 800, align: NORMAL_DOOR_MOVE_S * 1000,
+}
 const BOARD_AT = WALK.approach + WALK.doorOpen + WALK.board
 const FIRST_LOSS_ROOM_MS = DOOR_MOVE_S * 1000 + 2300
 const TIMING = {
-  ride: 2300, sameFloor: 600, explanation: 6000, firstReady: 1500, ready: 900,
-  locked: 650, beat: 450, result: 1550, lookOpens: 800,
+  ride: 2300, sameFloor: 600, firstReady: 1500, ready: 900,
+  pulse: 450, result: 1550, firstFloor: 350, floorStep: 210,
   room: [2200, FIRST_LOSS_ROOM_MS, 3000],
   finalRoom: [1200, FIRST_LOSS_ROOM_MS, 2400, 5000],
-  at13: 5200, settle13: 1200, instruction13: 3000, repeat13: 1000,
-  lookAllowance: 4000, lookReturn: 650, lookWarning: 1000, prepareResume: 1000, absentRead: NORMAL_DOOR_MOVE_S * 1000 + 2200,
+  at13: 5200, thought13: 1200, return13: 1600,
+  reflect: 2400, refocus: 1000, prepareResume: 1000, absentRead: NORMAL_DOOR_MOVE_S * 1000 + 2200,
 }
 
-export const LOOK_RETURN_MS = TIMING.lookReturn
-export type SoundCue = 'door-open' | 'lift' | 'lift-stop' | 'beat' | 'bang' | 'tap' | 'scratch' | 'scare'
+// Display samples only. The route, floor targets and door stages come from the engine.
+const RUSH = [
+  [900, 13], [1380, 14], [1770, 15], [2090, 17], [2360, 21], [2590, 29],
+  [2790, 45], [2960, 77], [3110, 141], [3240, 269], [3350, 525], [3450, 1037],
+  [3540, 4821], [3620, 12547], [3690, 32917], [3750, 118603], [3810, 590426], [3870, 1930819],
+] as const
+const TOP = RUSH[RUSH.length - 1][1]
+
+export type SoundCue = 'strain' | 'crack' | 'answer' | 'reverse-scratch' | 'win' | 'mist' | 'clunk' | 'ding' | 'door-open' | 'lift' | 'lift-stop' | 'pulse' | 'bang' | 'tap' | 'scratch' | 'scare'
   | 'door-slit' | 'door-strain' | 'door-drone' | 'silence' | 'quiet-glass' | 'door-close'
 const DOOR_SOUNDS = ['silence', 'door-slit', 'door-strain', 'door-drone'] as const
 type Phase = 'ready' | 'input' | 'locked' | 'throw' | 'result' | 'change'
-  | 'turn' | 'explain' | 'arrival' | 'instruction' | 'beat-wait' | 'beat-react' | 'boundary'
-type Look = 'idle' | 'active' | 'returning'
+  | 'turn' | 'arrival' | 'instruction' | 'return' | 'boundary'
+  | 'ask' | 'reflect' | 'refocus' | 'walk' | 'glass' | 'writing' | 'read' | 'walk-back'
 type Input = GameEvent extends infer E ? E extends GameEvent ? Omit<E, 't'> : never : never
 type Route = Extract<Effect, { type: 'scene' }>
 
@@ -30,6 +44,7 @@ interface RoomChange {
   round: number
   at: number
   outcome: RoundLog['outcome']
+  fromFloor: number
   floor: number
   door: DuelDoorStage
   firstLoss: boolean
@@ -39,8 +54,8 @@ interface RoomChange {
 export interface Visit {
   boarded: boolean
   choseHand: boolean
-  heardBeat: boolean
-  explored: boolean
+  heardSecond: boolean
+  reflections?: number
 }
 
 export class StagePlayer {
@@ -56,21 +71,24 @@ export class StagePlayer {
   displayedFloor = this.state.floor
   mirrorFill = 0
   bangAt = -Infinity
-  beatAt = -Infinity
+  glassAnswer = ''
+  hasDraft = false
+  secondsLeft = 0
+  private answerLocked = false
   phase: Phase = 'ready'
   phaseSince = 0
   history: RoundLog[] = []
   round: RoundLog | null = null
   inputSeconds = STAGE1_STALL_LOSE_S
-  look: Look = 'idle'
-  lookChangedAt = 0
-  /** Latched at M and retained across exploration and 13. Shared with the room lighting. */
+  floorChangedAt: number | undefined
+  /** Latched at M and retained until the next room change. */
   roomChange: RoomChange | null = null
   route: Route | null = null
   paused = false
   resumeAt: number | null = null
   latestHand: Extract<Input, { type: 'hand' }> | null = null
 
+  private captureAt: number | null = null
   private start = 0
   private time = 0
   private frozenAt = 0
@@ -78,13 +96,10 @@ export class StagePlayer {
   private pending = new Map<number, GameEvent[]>()
   private deadline = Infinity
   private opening = false
-  private lookUsed = false
-  private lookUntil = Infinity
-  private lookSoonShown = false
-  private firstExplanation = false
   private rideAt = 0
   private rideStarted = false
-  private beats = 0
+  reach = 0
+  lastBeatAt = -Infinity
   private target: { floor: number; door: DuelDoorStage; route: Route | null } | null = null
 
   readonly visit: Visit
@@ -104,55 +119,75 @@ export class StagePlayer {
   now = () => this.paused ? this.frozenAt : this.wall() - this.start
   seconds = () => this.now() / 1000
 
-  get canLook() {
-    return !this.paused && !this.lookUsed && this.time >= this.lookOpensAt && this.now() < this.deadline
+  get downAmount() { return this.view === 'end-jumpscare' ? 1 : 0 }
+
+  get choiceLimit() { return choiceSeconds(this.view) }
+
+  continueSecond() {
+    if (this.paused || this.phase !== 'instruction') return
+    this.visit.heardSecond = true
+    this.setPhase('return', Math.floor(this.now()), TIMING.return13)
   }
 
-  private get lookOpensAt() {
-    if (this.phase === 'arrival') return this.phaseSince + TIMING.settle13
-    if (this.phase !== 'change' || this.target?.route || !this.roomChange) return Infinity
-    return this.phaseSince + (this.roomChange.outcome === 'draw' ? 0 : TIMING.lookOpens)
-  }
+  get stoppedAtTop() { return this.phase === 'arrival' && this.displayedFloor === TOP }
 
-  get lookSoon() { return this.lookSoonShown }
-  get firstLook() { return !this.visit.explored }
   get thought() {
     if (this.phase === 'change' && this.roomChange?.firstLoss && this.time >= this.phaseSince + DOOR_MOVE_S * 1000)
       return '…뺨에 바람이 스쳤어.'
-    if (this.phase === 'arrival' && this.time >= this.lookOpensAt) return '끝층인데, 왜 아직도 올라가지.'
+    if (this.phase === 'arrival' && this.time - this.phaseSince >= TIMING.thought13)
+      return this.stoppedAtTop ? '최고층' : '끝층인데, 왜 아직도 올라가지.'
     return null
   }
 
-  get explanation() {
-    if (this.phase === 'explain') return this.time - this.phaseSince < TIMING.explanation / 2
-      ? '최고층에 닿기 전에 거울 속 손과 가위바위보를 합니다.' : `손이 ${HAND_LOST_WARN_S}초 사라지면 경고, ${HAND_LOST_SCARE_S}초면 끝입니다.`
-    if (this.phase === 'instruction') return this.deadline - this.phaseSince === TIMING.repeat13 ? '박자에 맞춰 내기'
-      : this.time - this.phaseSince < TIMING.instruction13 / 2 ? '이제 저쪽이 박자를 정합니다.'
-        : '두드릴 때 든 수가 나갑니다. 두 번 놓치면 끝입니다.'
-    return null
+  get canSkipReflection() {
+    return this.phase === 'reflect' && (this.visit.reflections ?? 0) >= this.state.answers
   }
 
-  get mayReread() {
-    return !this.firstExplanation && !this.opening && (this.phase === 'turn'
-      || (this.view === 'ascend' || this.view === 'stage1') && this.phase === 'ready' && this.history.length === 0)
+  refocus() {
+    if (this.paused || this.phase !== 'reflect') return
+    this.visit.reflections = Math.max(this.state.answers, this.visit.reflections ?? 0)
+    this.setPhase('refocus', Math.floor(this.now()), TIMING.refocus)
+  }
+
+  answer(choice: 'truth' | 'lie') {
+    if (this.paused || this.phase !== 'ask' || this.answerLocked) return
+    this.answerLocked = true
+    this.send({ type: 'answer', choice })
+  }
+
+  editGlass(hasDraft: boolean) {
+    if (this.paused || this.phase !== 'glass' || this.opening) return
+    this.hasDraft = hasDraft
+    this.secondsLeft = 0
+    this.deadline = this.now() + (hasDraft ? GLASS.writing : GLASS.empty) + GLASS.warning
+    this.changed()
+  }
+
+  askGlass(text: string) {
+    if (this.paused || this.phase !== 'glass' || this.opening || !text.trim() || lengthOfQuestion(text) > GLASS_LIMIT) return
+    this.glassAnswer = answerFor(text)
+    this.sound('mist')
+    this.setPhase('writing', Math.floor(this.now()), GLASS.reveal)
+  }
+
+  leaveGlass() {
+    if (this.paused || this.opening || (this.phase !== 'glass' && this.phase !== 'read')) return
+    const t = Math.floor(this.now())
+    if (this.state.origin === 1) this.queuePresented(t)
+    else this.setPhase('walk-back', t, GLASS.walkBack)
   }
 
   get showsResult() {
-    return this.round !== null && (this.phase === 'result' || this.phase === 'change'
-      || this.view === 'question' || this.view === 'stage2' && this.now() - this.beatAt < TIMING.locked)
+    return this.round !== null && (this.phase === 'result' || this.phase === 'change')
   }
 
-  get lightPhase() {
-    if (this.view !== 'stage1') return null
-    if (this.phase === 'input') return 'choosing'
-    if (this.phase === 'change' && this.roomChange?.thirdLoss) return 'result'
-    if (this.phase === 'change' && !this.thought && this.time >= this.lookOpensAt) return 'idle'
-    return null
+  get flutterSince() {
+    if (this.phase === 'input' || this.phase === 'change' && !this.thought && !this.roomChange?.thirdLoss)
+      return this.phaseSince / 1000
+    return undefined
   }
 
-  get floorDisplay() {
-    return ['no13', 'stage2', 'question', 'realization'].includes(this.view) ? '1930819F' : `${this.displayedFloor}F`
-  }
+  get floorDisplay() { return `${this.displayedFloor}F` }
 
   get mayRetryAbsent() { return this.time - this.entered >= TIMING.absentRead }
   get rideFloor() { return this.state.panel.pressedFloor ?? this.state.floor }
@@ -161,64 +196,32 @@ export class StagePlayer {
   }
 
   throwBounce(t: number) {
-    return Math.sin((t - this.phaseSince) * 2 * Math.PI / TIMING.beat) * 0.018
+    return Math.sin((t - this.phaseSince) * 2 * Math.PI / TIMING.pulse) * 0.018
   }
 
-  toggleLook() {
-    if (this.paused) return
-    const t = this.now()
-    if (this.look === 'active') this.returnLook(t)
-    else if (this.canLook) {
-      this.lookUsed = true
-      this.visit.explored = true
-      this.look = 'active'
-      this.lookUntil = Math.max(this.deadline, t + TIMING.lookAllowance)
-      this.changed()
-    }
-  }
-
-  private returnLook(t: number) {
-    this.look = 'returning'
-    this.lookChangedAt = t
-    this.lookSoonShown = false
-    this.changed()
+  get canCall() {
+    return this.view === 'corridor' && this.time - this.entered >= WALK.noticeHold + WALK.noticePullback
   }
 
   callLift() {
-    if (this.paused || this.view !== 'corridor' || this.calledLiftAt !== null) return
+    if (this.paused || !this.canCall || this.calledLiftAt !== null) return
     this.calledLiftAt = this.now()
     this.changed()
-  }
-
-  skipBoarding() {
-    if (this.paused || !this.visit.boarded || this.view !== 'corridor' || this.calledLiftAt === null || this.opening) return
-    this.calledLiftAt = this.now() - BOARD_AT
-    if (!this.actualDoor) {
-      this.actualDoor = true
-      this.doorFrom = 0
-      this.doorChangedAt = this.calledLiftAt + WALK.approach
-    }
-    this.queuePresented(Math.floor(this.now()))
-  }
-
-  skipExplanation() {
-    if (!this.paused && this.phase === 'explain' && !this.opening) this.endExplanation(Math.floor(this.now()))
-  }
-
-  readExplanation() {
-    if (this.paused || !this.mayReread) return
-    this.firstExplanation = true
-    if (this.phase !== 'turn') this.setPhase('explain', Math.floor(this.now()), TIMING.explanation)
-    else this.changed()
   }
 
   send(input: Input) {
     if (!this.paused) this.enqueue(input, Math.floor(this.now()))
   }
 
-  observeHand(hand: Extract<Input, { type: 'hand' }>) {
+  beginCapture() {
+    if (!this.paused && this.state.duel) this.captureAt = Math.floor(this.now())
+  }
+
+  observeHand(hand: Extract<Input, { type: 'hand' }>, reach = 0) {
+    this.reach = reach
     this.latestHand = hand
-    this.send(hand)
+    if (!this.paused) this.enqueue(hand, this.captureAt ?? Math.floor(this.now()))
+    this.captureAt = null
   }
 
   private enqueue(input: Input, t: number) {
@@ -244,7 +247,8 @@ export class StagePlayer {
   suspend() {
     this.resumeAt = null
     if (this.paused) return
-    this.frozenAt = this.now()
+    this.frozenAt = this.captureAt ?? this.now()
+    this.captureAt = null
     this.paused = true
     this.flush(Math.floor(this.frozenAt))
     // Retain completion events already requested by the UI. The old physical samples expire.
@@ -252,9 +256,10 @@ export class StagePlayer {
       this.pending.set(t, events.filter(e => e.type !== 'hand' && e.type !== 'panel' && e.type !== 'hold-button'))
     }
     this.latestHand = null
+    this.state.duel?.interrupt()
     this.state = { ...this.state,
       panel: { ...this.state.panel, floor: null },
-      stage1: { ...this.state.stage1, held: null, heldSince: null },
+      selection: { ...this.state.selection, held: null, heldSince: null },
       hand: { ...this.state.hand, gesture: null, candidate: null, pocketSince: null },
     }
     this.changed()
@@ -275,32 +280,37 @@ export class StagePlayer {
       if (this.latestHand) this.send({ ...this.latestHand, exit: undefined })
       this.changed()
     }
-    const t = Math.floor(this.now())
+    const t = this.captureAt ?? Math.floor(this.now())
     this.flush(t)
     if (t === this.time && t <= this.closedAt) return
     const previous = this.time
     this.time = t
     this.advance(t)
     if (this.phase === 'input') {
-      const left = Math.max(0, Math.ceil(STAGE1_STALL_LOSE_S - (t - this.phaseSince) / 1000))
+      const left = Math.max(0, Math.ceil(this.choiceLimit - (t - this.phaseSince) / 1000))
       if (left !== this.inputSeconds) {
         this.inputSeconds = left
         this.changed()
       }
     }
-    const lookOpens = this.lookOpensAt
-    if (this.crossedCaption(previous, t) || previous < lookOpens && t >= lookOpens) this.changed()
+    if (this.phase === 'ask' && this.state.questionReadyAt !== null || this.phase === 'glass') {
+      const end = this.phase === 'glass' ? this.deadline : this.state.questionReadyAt! + QUESTION_TIMEOUT_S * 1000
+      const left = this.phase === 'glass' && end - t > GLASS.warning ? 0 : Math.max(0, Math.ceil((end - t) / 1000))
+      if (this.secondsLeft !== left) {
+        this.secondsLeft = left
+        this.changed()
+      }
+    }
+    if (this.crossedCaption(previous, t)) this.changed()
     if (this.view !== 'warning' && !this.state.ending && this.phase !== 'boundary') this.enqueue({ type: 'tick' }, t)
   }
 
   private crossedCaption(previous: number, t: number) {
-    const at = this.phase === 'explain' ? this.phaseSince + TIMING.explanation / 2
-      : this.phase === 'instruction' ? this.phaseSince + TIMING.instruction13 / 2
-        : this.phase === 'arrival' ? this.lookOpensAt
-          : this.phase === 'change' ? this.phaseSince + (this.roomChange?.firstLoss ? DOOR_MOVE_S * 1000 : TIMING.lookOpens)
-            : this.view === 'stage2' ? this.beatAt + TIMING.locked
-              : this.view === 'no3' ? this.entered + WALK.doorOpen + WALK.exit
-              : this.view === 'end-jumpscare' ? this.entered + WALK.scare
+    const at = this.view === 'corridor' ? this.entered + WALK.noticeHold + WALK.noticePullback
+      : this.phase === 'arrival' ? this.phaseSince + TIMING.thought13
+        : this.phase === 'change' && this.roomChange?.firstLoss ? this.phaseSince + DOOR_MOVE_S * 1000
+          : this.phase === 'walk-back' ? this.phaseSince + GLASS.walkBack / 2
+            : this.view === 'end-jumpscare' ? this.entered + WALK.scare
               : this.view === 'end-absent' ? this.entered + TIMING.absentRead : Infinity
     return previous < at && t >= at
   }
@@ -308,24 +318,34 @@ export class StagePlayer {
   private present(effects: Effect[], t: number) {
     const route = effects.find(e => e.type === 'scene') ?? null
     const decision = effects.find(e => e.type === 'round')?.round
-    if (decision?.stage === 1) {
+    if (decision) {
       this.target = {
         floor: effects.find(e => e.type === 'floor')?.floor ?? this.displayedFloor,
         door: effects.find(e => e.type === 'door')?.stage ?? this.doorStage,
         route,
       }
       this.round = decision
-      if (decision.hand) {
-        this.beats = 0
-        this.setPhase('locked', t, TIMING.locked)
-      } else this.showResult(t)
+      const reveal = effects.find(e => e.type === 'duel' && e.event.name === 'result')
+      this.showResult(reveal?.type === 'duel' ? reveal.event.time : t)
     }
     for (const effect of effects) {
       switch (effect.type) {
         case 'scene':
           this.route = effect
-          if (decision?.stage !== 1) this.enter(effect.to, t)
+          if (!decision) this.enter(effect.to, t)
           break
+        case 'duel': {
+          const event = effect.event
+          if (event.name === 'beat') {
+            this.lastBeatAt = event.time
+            this.sound(event.index === 2 ? 'answer' : 'pulse')
+          } else if (event.name === 'start') {
+            this.lastBeatAt = -Infinity
+            this.setPhase('throw', event.time)
+          } else if (event.name === 'contact') this.sound('bang')
+          else if (event.name === 'release') this.sound('strain')
+          break
+        }
         case 'glass-bang':
           this.bangAt = t
           this.sound('bang')
@@ -336,22 +356,7 @@ export class StagePlayer {
         case 'hand-lost-scratch':
           this.sound('scratch')
           break
-        case 'red-light':
-          this.mirrorFill = effect.level
-          break
-        case 'beat':
-          this.round = null
-          this.beatAt = t
-          this.setPhase('beat-react', t)
-          this.sound('beat')
-          break
       }
-    }
-    if (decision?.stage === 2) {
-      this.round = decision
-      this.history.push(decision)
-      this.beatAt = t
-      if (this.view === 'stage2') this.setPhase('beat-wait', t)
     }
   }
 
@@ -372,7 +377,6 @@ export class StagePlayer {
         break
       case 'ascend':
         this.duel = true
-        this.firstExplanation = !this.visit.choseHand
         this.sound('lift')
         this.setPhase('turn', t, WALK.turn)
         break
@@ -380,30 +384,46 @@ export class StagePlayer {
         this.prepareRound(t, TIMING.firstReady)
         break
       case 'no13':
-        this.lookUsed = false
         this.sound('lift')
         this.setPhase('arrival', t, TIMING.at13)
         break
       case 'stage2':
         this.round = null
-        this.setPhase('beat-wait', t)
+        this.inputSeconds = this.choiceLimit
+        this.setPhase('input', t)
         break
+      case 'question':
+        this.answerLocked = false
+        this.secondsLeft = QUESTION_TIMEOUT_S
+        this.setPhase('ask', t)
+        break
+      case 'realization':
+        this.sound('answer')
+        this.setPhase('reflect', t, TIMING.reflect)
+        break
+      case 'no10':
       case 'no3':
       case 'end-absent':
+        if (view === 'no3' && this.state.origin === 2) this.displayedFloor = STAGE1_FLOORS[STAGE1_FLOORS.length - 1]
         this.doorFrom = this.duel ? DOOR_STAGES[this.doorStage].gap : 0
         this.duel = false
         this.actualDoor = true
         this.doorChangedAt = t
         this.sound('lift-stop')
         this.sound('door-open')
-        this.setPhase('boundary', t)
+        if (view === 'no3' || view === 'no10') this.setPhase('walk', t, WALK.doorOpen + WALK.exit)
+        else this.setPhase('boundary', t)
         break
-      case 'question':
+      case 'no99':
+      case 'end-home':
+      case 'no11':
       case 'end-death':
+        this.sound(view === 'no99' ? 'reverse-scratch' : 'silence')
         this.setPhase('boundary', t)
         break
       case 'end-jumpscare':
         this.sound('scare')
+        if (CRACK_STUDY) this.sound('crack')
         this.setPhase('boundary', t)
         break
     }
@@ -422,6 +442,9 @@ export class StagePlayer {
   private showResult(t: number) {
     if (!this.round) return
     this.history.push(this.round)
+    if (this.round.stage === 2) this.mirrorFill = this.state.redLight
+    if (this.round.outcome === 'win') this.sound('win')
+    if (this.round.action === 'scissors-fail') this.sound('strain')
     this.setPhase('result', t, TIMING.result)
   }
 
@@ -429,11 +452,7 @@ export class StagePlayer {
     if (this.opening) return
     this.opening = true
     this.enqueue({ type: 'presented' }, t)
-  }
-
-  private endExplanation(t: number) {
-    if (this.view === 'stage1') this.prepareRound(t, TIMING.firstReady)
-    else this.queuePresented(t)
+    if (this.view === 'no13' || this.view === 'realization') this.enqueue({ type: 'round-call' }, t)
   }
 
   private prepareRound(t: number, duration: number) {
@@ -445,25 +464,36 @@ export class StagePlayer {
   private beginRoom(t: number) {
     if (!this.round || !this.target) return
     const { floor, door, route } = this.target
-    if (route?.to === 'no3') {
-      this.enter('no3', t)
+    if (route?.to === 'no3' || route?.to === 'no10') {
+      this.enter(route.to, t)
+      return
+    }
+    if (this.round.stage === 2) {
+      if (route?.to === 'question') this.enter('question', t)
+      else this.prepareRound(t, TIMING.ready)
       return
     }
     const doorChanged = door !== this.doorStage
     const loss = doorChanged ? door : 0
-    this.displayedFloor = floor
     if (doorChanged) {
       this.doorFrom = DOOR_STAGES[this.doorStage].gap
       this.doorChangedAt = t
     }
     this.doorStage = door
-    this.lookUsed = false
     this.roomChange = {
-      round: this.history.length, at: t, outcome: this.round.outcome, floor, door,
+      round: this.history.length, at: t, outcome: this.round.outcome, fromFloor: this.displayedFloor, floor, door,
       firstLoss: loss === 1, thirdLoss: loss === 3,
     }
-    this.sound(doorChanged ? DOOR_SOUNDS[door] : 'lift-stop')
+    if (doorChanged) this.sound(DOOR_SOUNDS[door])
     this.setPhase('change', t, route?.to === 'no13' ? TIMING.finalRoom[loss] : TIMING.room[loss])
+  }
+
+  private passFloor(floor: number, t: number) {
+    if (floor === this.displayedFloor) return
+    this.displayedFloor = floor
+    this.floorChangedAt = t
+    this.sound(floor === TOP ? 'silence' : 'clunk')
+    this.changed()
   }
 
   private advance(t: number) {
@@ -473,6 +503,7 @@ export class StagePlayer {
         this.actualDoor = true
         this.doorFrom = 0
         this.doorChangedAt = this.calledLiftAt + WALK.approach
+        this.sound('ding')
         this.sound('door-open')
         this.changed()
       }
@@ -491,39 +522,43 @@ export class StagePlayer {
       }
       if (ratio === 1) this.queuePresented(t)
     }
-    if (this.look === 'active') {
-      if (t >= this.lookUntil) this.returnLook(t)
-      else if (!this.lookSoonShown && t >= this.lookUntil - TIMING.lookWarning) {
-        this.lookSoonShown = true
+    const age = t - this.phaseSince
+    if (this.phase === 'result' && this.round?.outcome === 'win') {
+      const fill = Math.max(0, Math.round(this.state.redLight * (1 - age / TIMING.result) * 20) / 20)
+      if (this.mirrorFill !== fill) {
+        this.mirrorFill = fill
         this.changed()
       }
     }
-    if (this.look === 'returning' && t - this.lookChangedAt >= LOOK_RETURN_MS) {
-      this.look = 'idle'
+    if (this.phase === 'walk-back' && this.actualDoor && age >= GLASS.walkBack - GLASS.align) {
+      this.actualDoor = false
+      this.doorFrom = DOOR.width
+      this.doorChangedAt = this.phaseSince + GLASS.walkBack - GLASS.align
+      this.sound('door-close')
       this.changed()
     }
-    if (t < this.deadline || this.look !== 'idle') return
+    if (this.phase === 'change' && this.roomChange) {
+      const { fromFloor, floor } = this.roomChange
+      const steps = Math.max(0, 1 + Math.floor((age - TIMING.firstFloor) / TIMING.floorStep))
+      this.passFloor(Math.min(floor, fromFloor + steps), t)
+    } else if (this.phase === 'arrival') {
+      for (let i = RUSH.length - 1; i >= 0; i--) {
+        if (age < RUSH[i][0]) continue
+        this.passFloor(RUSH[i][1], t)
+        break
+      }
+    }
+    if (t < this.deadline) return
     switch (this.phase) {
       case 'turn':
-        if (this.firstExplanation) this.setPhase('explain', t, TIMING.explanation)
-        else this.queuePresented(t)
-        break
-      case 'explain':
-        this.endExplanation(t)
+        this.queuePresented(t)
         break
       case 'ready':
-        if (this.view !== 'stage1') return
-        this.inputSeconds = STAGE1_STALL_LOSE_S
+        if (this.view !== 'stage1' && this.view !== 'stage2') return
+        this.inputSeconds = this.choiceLimit
         this.visit.choseHand = true
         this.setPhase('input', t)
         this.enqueue({ type: 'round-call' }, t)
-        this.sound('beat')
-        break
-      case 'locked':
-      case 'throw':
-        this.sound('beat')
-        if (++this.beats === 3) this.showResult(t)
-        else this.setPhase('throw', t, TIMING.beat)
         break
       case 'result':
         this.beginRoom(t)
@@ -533,10 +568,29 @@ export class StagePlayer {
         else this.prepareRound(t, TIMING.ready)
         break
       case 'arrival':
-        this.setPhase('instruction', t, this.visit.heardBeat ? TIMING.repeat13 : TIMING.instruction13)
+        this.setPhase('instruction', t)
         break
-      case 'instruction':
-        this.visit.heardBeat = true
+      case 'reflect':
+        this.refocus()
+        break
+      case 'walk':
+        if (this.view === 'no10') {
+          this.queuePresented(t)
+          break
+        }
+        this.setPhase('glass', t, GLASS.empty + GLASS.warning)
+        this.secondsLeft = 0
+        break
+      case 'writing':
+        this.setPhase('read', t, GLASS.read)
+        break
+      case 'glass':
+      case 'read':
+        this.leaveGlass()
+        break
+      case 'walk-back':
+      case 'refocus':
+      case 'return':
         this.queuePresented(t)
         break
     }

@@ -104,17 +104,19 @@ export function CarPanel({
   activeSeconds?: () => number
   floorChangedAt?: number
 }) {
+  const plate = useRef<THREE.Group>(null)
   const ledMaterial = useRef<THREE.MeshBasicMaterial>(null)
   useFrame(() => {
     if (!ledMaterial.current || !ledOn || !activeSeconds) return
     const age = floorChangedAt === undefined ? Infinity : Math.max(0, activeSeconds() - floorChangedAt)
-    ledMaterial.current.color.setScalar(0.55 + 0.45 * Math.min(1, age / 0.3))
+    ledMaterial.current.color.setScalar(0.72 + 0.28 * Math.min(1, age / 0.12))
+    if (plate.current) plate.current.position.y = age < 0.105 ? Math.sin(age * 80) * 0.0016 * (1 - age / 0.105) : 0
   })
   const { x, y, width, height, depth, led, open } = CAR_PANEL
   // Keep the printed inner plate within the 8 mm envelope and in front of its backing.
   const backingDepth = materials.contactWear ? depth - 0.00065 : depth
   return (
-    <group name="car-controls">
+    <group ref={plate} name="car-controls">
       <SurfaceDetail at={[x, y, PANEL_Z + 0.0008]} size={[width + 0.027, height + 0.028]} material={detail.contact} />
       <Box at={[x, y, PANEL_Z + backingDepth / 2]} size={[width, height, backingDepth]} material={materials.trim} />
       <Box name="panel-inner-plate" at={[x, y, PANEL_Z + depth - 0.001]} size={[width - 0.009, height - 0.009, 0.0018]}

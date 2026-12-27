@@ -11,6 +11,8 @@ export interface SharedPose {
   ghostHand?: HandWorld | null
   ghost: GhostOutput | null
   snapGhost?: boolean
+  /** Clearance of the closest joint or pen from the pane, in local metres. */
+  glassGap?: number
   raw: import('./landmarks').Gesture
   palmLen: number
 }

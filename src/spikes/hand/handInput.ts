@@ -135,6 +135,7 @@ interface Options {
   videoRef: React.RefObject<HTMLVideoElement | null>
   onCommit: (g: Gesture, k: ScissorsKind | null) => void
   onStatus: (s: string) => void
+  onCapture?: () => void
   onSample?: (frame: HandFrame | null, t: number) => void
   onError?: (error: unknown, stage: WebcamStage) => void
   onDevice?: (deviceId: string) => void
@@ -227,10 +228,10 @@ async function createLegacyHands(): Promise<Detector> {
   }
 }
 
-export function useHandInput({ source, engine, store, fake, replay, videoRef, onCommit, onStatus, onSample, onError, onDevice, deviceId, watchStream, sampleEpoch }: Options) {
-  const cbRef = useRef({ onCommit, onStatus, onSample, onError, onDevice, sampleEpoch })
+export function useHandInput({ source, engine, store, fake, replay, videoRef, onCommit, onStatus, onCapture, onSample, onError, onDevice, deviceId, watchStream, sampleEpoch }: Options) {
+  const cbRef = useRef({ onCommit, onStatus, onCapture, onSample, onError, onDevice, sampleEpoch })
   useEffect(() => {
-    cbRef.current = { onCommit, onStatus, onSample, onError, onDevice, sampleEpoch }
+    cbRef.current = { onCommit, onStatus, onCapture, onSample, onError, onDevice, sampleEpoch }
   })
 
   useEffect(() => {
@@ -340,10 +341,11 @@ export function useHandInput({ source, engine, store, fake, replay, videoRef, on
           sampledFrame = frame
           last = now - (now - last) % PERIOD_MS
           busy = true
+          cbRef.current.onCapture?.()
           const epoch = cbRef.current.sampleEpoch?.()
           try {
             const r = await detector.detect(video, now)
-            const t = performance.now()
+            const t = cbRef.current.onCapture ? now : performance.now()
             if (!stopped && epoch === cbRef.current.sampleEpoch?.() && (!watchStream || !document.hidden)) {
               stage = 'stream'
               publish(r ? { ...r, t } : null, t)

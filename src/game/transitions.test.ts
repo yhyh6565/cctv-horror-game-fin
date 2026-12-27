@@ -41,9 +41,9 @@ describe('§3·§4 장면 전환 표', () => {
     }
   })
 
-  it('§3 원작 번호 순서: 1단계 승 → 3번 → 10번 → 귀가, 2단계 승 → 3번 → 11번 → 탈출', () => {
-    expect(transition('stage1', 'stage1-win')).toBe('no3')
-    expect(transition('no3', 'to-stairs')).toBe('no10')
+  it('§3 원작 번호 순서: 1단계 승 → 10번 → 귀가, 2단계 승 → 3번 → 11번 → 탈출', () => {
+    expect(transition('stage1', 'stage1-win')).toBe('no10')
+    expect(findTransition('no3', 'presented')).toBeNull()
     expect(transition('no10', 'presented')).toBe('end-home')
     expect(transition('stage2', 'stage2-win')).toBe('no3')
     expect(transition('no3', 'to-hold-button')).toBe('no11')

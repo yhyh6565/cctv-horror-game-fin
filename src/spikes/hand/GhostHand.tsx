@@ -7,6 +7,8 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { ANGLE_SMOOTHING, FIST_DEG, GHOST_LOOK, THUMB_FIST_FRAMES } from './config'
 import { makeCutMaterial, makeSkinMaterial, type Knuckle } from './ghostSkin'
 import { FINGERS, type Finger, type ScissorsKind } from './landmarks'
+import { BindingPen } from './BindingPen'
+import { alignPen, PEN_HALF } from './penPose'
 import { MIRROR, type SharedPose } from './handSpace'
 
 export const GHOST_URL = '/models/ghost-hand.glb'
@@ -46,9 +48,10 @@ function thumbFistLocals(scene: THREE.Object3D, restNail: THREE.Vector3): THREE.
 const THUMB_REST_NAIL = new THREE.Vector3(0.718, -0.435, -0.544)
 
 
-export function GhostHand({ pose, onPalmLen, binding, onLandmarks, paused }: {
+export function GhostHand({ pose, onPalmLen, binding, onLandmarks, includeWristEnd = false, paused }: {
   pose: RefObject<SharedPose>; onPalmLen: (m: number) => void; binding?: ScissorsKind | null
   onLandmarks?: (points: THREE.Vector3[] | null) => void
+  includeWristEnd?: boolean
   paused?: () => boolean
 }) {
   const model = useGLTF(GHOST_URL)
@@ -117,9 +120,10 @@ export function GhostHand({ pose, onPalmLen, binding, onLandmarks, paused }: {
 
   const q = useMemo(() => new THREE.Quaternion(), [])
   const root = useRef<THREE.Group>(null)
-  const pen = useRef<THREE.Mesh>(null)
+  const pen = useRef<THREE.Group>(null)
+  const inverse = useMemo(() => new THREE.Matrix4(), [])
   const penAxis = useMemo(() => ({
-    a: new THREE.Vector3(), b: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0),
+    a: new THREE.Vector3(), b: new THREE.Vector3(), point: new THREE.Vector3(),
   }), [])
   const frameBones = useMemo(() => [
     scene.getObjectByName('r_wrist')!,
@@ -127,7 +131,19 @@ export function GhostHand({ pose, onPalmLen, binding, onLandmarks, paused }: {
       joints[f][2].bone.children.filter((child): child is THREE.Bone => (child as THREE.Bone).isBone),
     )),
   ], [joints, scene])
-  const framePoints = useMemo(() => frameBones.map(() => new THREE.Vector3()), [frameBones])
+  const wristEnd = useMemo(() => {
+    if (!includeWristEnd) return null
+    let cut: THREE.SkinnedMesh | null = null
+    scene.traverse(object => {
+      const mesh = object as THREE.SkinnedMesh
+      if (mesh.isSkinnedMesh && (mesh.material as THREE.Material).name === 'ghost_cut') cut = mesh
+    })
+    return cut as THREE.SkinnedMesh | null
+  }, [includeWristEnd, scene])
+  const wristVertices = wristEnd?.geometry.attributes.position.count ?? 0
+  const framePoints = useMemo(() => Array.from(
+    { length: frameBones.length + wristVertices }, () => new THREE.Vector3(),
+  ), [frameBones, wristVertices])
 
   useFrame(() => {
     if (paused?.()) return
@@ -163,15 +179,40 @@ export function GhostHand({ pose, onPalmLen, binding, onLandmarks, paused }: {
       })
     }
     if (binding && pen.current) {
-      const { a, b, up } = penAxis
+      const { a, b } = penAxis
       const other = binding === 'thumb-index' ? joints.thumb[2] : joints.middle[1]
       g.worldToLocal(joints.index[1].bone.getWorldPosition(a))
       g.worldToLocal(other.bone.getWorldPosition(b))
-      pen.current.position.copy(a).lerp(b, 0.5)
-      pen.current.quaternion.setFromUnitVectors(up, b.sub(a).normalize())
+      alignPen(pen.current, a, b)
+      pen.current.position.z += .010
+    }
+    // Fit the animated skeleton to the glass plane. Finger curls and the pen
+    // can lead the wrist by several centimetres. Preserve the spike's free pose.
+    if (pose.current.glassGap !== undefined && g.parent) {
+      g.updateWorldMatrix(true, true)
+      inverse.copy(g.parent.matrixWorld).invert()
+      const { point } = penAxis
+      let front = -Infinity
+      frameBones.forEach((bone, i) => {
+        const radius = i === 0 ? .026 : i % 4 === 1 ? .021 : i % 4 === 0 ? .009 : .013
+        const z = point.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(inverse).z
+        front = Math.max(front, z + radius)
+      })
+      if (binding && pen.current) {
+        for (const end of [-PEN_HALF, PEN_HALF]) {
+          point.set(0, end, 0).applyMatrix4(pen.current.matrixWorld).applyMatrix4(inverse)
+          front = Math.max(front, point.z + .006)
+        }
+      }
+      g.matrix.elements[14] -= front + pose.current.glassGap
+      g.matrixWorldNeedsUpdate = true
     }
     if (onLandmarks) {
       frameBones.forEach((bone, i) => bone.getWorldPosition(framePoints[i]))
+      if (wristEnd) {
+        for (let i = 0; i < wristVertices; i++)
+          wristEnd.getVertexPosition(i, framePoints[frameBones.length + i]).applyMatrix4(wristEnd.matrixWorld)
+      }
       onLandmarks(framePoints)
     }
   })
@@ -179,10 +220,7 @@ export function GhostHand({ pose, onPalmLen, binding, onLandmarks, paused }: {
   return (
     <group ref={root} matrixAutoUpdate={false} visible={false}>
       <primitive object={scene} />
-      {binding && <mesh ref={pen}>
-        <cylinderGeometry args={[0.0035, 0.0035, 0.112, 8]} />
-        <meshStandardMaterial color="#877451" roughness={0.62} />
-      </mesh>}
+      {binding && <BindingPen holder={pen} />}
     </group>
   )
 }

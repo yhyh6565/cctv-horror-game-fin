@@ -26,20 +26,36 @@ function randomEvents(seed: number, n = 400): GameEvent[] {
   const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]
   let t = 0
   const out: GameEvent[] = []
+  let hand: Extract<GameEvent, { type: 'hand' }> | undefined
   for (let i = 0; i < n; i++) {
-    t += Math.floor(r() * 1800)
+    const next = t + Math.floor(r() * 1800)
+    // A held pose still produces camera observations during the final stable interval.
+    if (hand) for (let frame = t + 100; frame < next; frame += 100) out.push({ ...hand, t: frame })
+    t = next
     const k = r()
     let ev: GameEvent
+    // Include intentional contact attempts among the random poses and scene inputs.
+    if (k > .95) {
+      for (const [move, count] of [['paper', 5], ['rock', 8], ['scissors', 32]] as const) {
+        for (let frame = 0; frame < count; frame++) {
+          hand = { type: 'hand', present: true, t, gesture: move, touching: move === 'paper' }
+          out.push(hand)
+          t += 100
+        }
+      }
+      continue
+    }
     if (k < 0.12) ev = { type: 'presented', t }
     else if (k < 0.15) ev = { type: 'warning-ack', t }
     else if (k < 0.18) ev = { type: 'calibrated', t, scissors: pick(['thumb-index', 'index-middle'] as const) }
-    else if (k < 0.45) ev = { type: 'hand', t, present: r() < 0.8, gesture: pick(GESTURES), exit: pick(['bottom', 'other'] as const) }
+    else if (k < 0.45) ev = { type: 'hand', t, present: r() < 0.8, gesture: pick(GESTURES), touching: r() < .65 }
     else if (k < 0.49) ev = { type: 'question-ready', t }
     else if (k < 0.55) ev = { type: 'round-call', t }
     else if (k < 0.62) ev = { type: 'answer', t, choice: r() < 0.85 ? 'truth' : 'lie' }
     else if (k < 0.72) ev = { type: 'hold-button', t, inside: r() < 0.75 }
     else if (k < 0.76) ev = { type: 'panel', t, floor: r() < 0.5 ? null : 1 + Math.floor(r() * 12) }
     else ev = { type: 'tick', t }
+    if (ev.type === 'hand') hand = ev
     out.push(ev)
   }
   return out
@@ -74,8 +90,8 @@ describe('불변식 (시드 300개 × 사건 400개)', () => {
         const r = step(s, ev)
         s = r.state
         if (before.ending) {
-          expect(r.effects).toEqual([])
-          expect(s).toBe(before)
+          if (s !== before || r.effects.length) throw new Error(`seed ${seed}: 엔딩 뒤 상태 변경`)
+          continue
         }
         let cur = before.scene
         for (const e of r.effects) {
@@ -85,15 +101,16 @@ describe('불변식 (시드 300개 × 사건 400개)', () => {
           cur = e.to
           reached.add(e.to)
         }
-        expect(s.scene).toBe(cur)
-        expect(s.ending !== null).toBe(isEnding(s.scene))
+        if (s.scene !== cur || (s.ending !== null) !== isEnding(s.scene)) {
+          throw new Error(`seed ${seed}: 전환 신호 ${cur}, 장면 ${s.scene}, 엔딩 ${s.ending}`)
+        }
       }
     }
     // 무작위가 얕은 장면에만 머물지 않았는지(모수 0 방지): 시작 장면 말고 모든 장면·엔딩에 닿았다
     expect([...reached].sort()).toEqual(SCENES.filter((x) => x !== 'warning').sort())
   })
 
-  it('§3 3번 출구: 1단계에서 온 사람만 10번, 2단계에서 온 사람만 11번', () => {
+  it('§3 1단계에서 온 사람만 10번, 2단계에서 온 사람만 11번', () => {
     let tens = 0
     let elevens = 0
     for (const seed of SEEDS) {
@@ -143,7 +160,6 @@ describe('불변식 (시드 300개 × 사건 400개)', () => {
       expect(s.redLight).toBeLessThanOrEqual(3)
       expect(s.answers).toBeLessThanOrEqual(2)
       expect(s.hold.drops).toBeLessThanOrEqual(3)
-      expect(s.stage2.drawStreak).toBeLessThanOrEqual(2)
     }
   })
 })

@@ -42,12 +42,10 @@ export const GHOST_IDLE: Readonly<Record<PlayerHand, GhostAction>> = {
   'scissors-bound': 'bound-open',
 }
 
-export function judgeRound(hand: PlayerHand): GhostRuleRow {
-  return GHOST_RULE[hand]
+export function judgeRound(hand: PlayerHand, caught = false): GhostRuleRow {
+  return GHOST_RULE[caught && hand === 'scissors' ? 'scissors-bound' : hand]
 }
 
-/** 2단계 박자 미응답(§7.1): 첫 번째는 경고와 함께 패, 이 횟수째는 사망 */
-export const BEAT_MISS_DEATH = 2
 
 /** 귀신 질문(§7.2): n패 뒤 n번째 질문 */
 export interface GhostQuestion {

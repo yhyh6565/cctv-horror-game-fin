@@ -1,6 +1,6 @@
 // 테스트용 진행 도우미: 시각을 들고 사건을 보내며 신호를 모은다. 앱 코드에서 쓰지 않는다.
 import { createGame, step, type Effect, type GameEvent, type GameState } from './engine'
-import { PANEL_WINDOW_S, STAGE1_HOLD_S } from './config'
+import { PANEL_WINDOW_S } from './config'
 import type { Gesture } from './rules'
 import type { SceneId } from './transitions'
 
@@ -53,6 +53,8 @@ export class Play {
   }
 
   presented(): this {
+    if (this.scene === 'no13' || this.scene === 'realization')
+      return this.sendTogether(this.t, { type: 'presented' }, { type: 'round-call' })
     return this.send({ type: 'presented' })
   }
 
@@ -72,15 +74,14 @@ export class Play {
     return this
   }
 
-  /** 1단계 판 하나: 손 모양을 보이고 3초 유지 */
   round1(gesture: Gesture): this {
-    return this.sendTogether(this.t, { type: 'hand', present: true, gesture }, { type: 'round-call' }).wait(STAGE1_HOLD_S * 1000)
+    return this.show(gesture).finishChoice()
   }
 
-  /** 주머니 동작으로 손가락 묶기(§8): 보이던 손이 아래로 빠졌다가 ms 뒤 돌아옴 */
-  pocket(ms: number, gestureOnReturn: Gesture | null = 'scissors'): this {
-    if (!this.state.hand.present) this.show('paper').wait(1)
-    return this.hide('bottom').sendAt(this.t + ms, { type: 'hand', present: true, gesture: gestureOnReturn })
+  catchAndWin(): this {
+    if (!this.state.duel) this.send({ type: 'round-call' })
+    this.send({ type: 'hand', present: true, gesture: 'paper', touching: true }).wait(300)
+    return this.finishChoice('scissors')
   }
 
   /** 1단계 3판 무승 → 13번 → 2단계 */
@@ -90,11 +91,11 @@ export class Play {
     return this
   }
 
-  /** 다음 박자까지 기다린다 */
-  toNextBeat(): this {
-    const at = this.state.stage2.nextBeatAt
-    if (at === null) throw new Error('다음 박자 없음')
-    return this.sendAt(at, { type: 'tick' })
+  finishChoice(move = this.state.hand.candidate): this {
+    if (!this.state.duel) this.send({ type: 'round-call' })
+    this.show('rock').wait(3200).show(move).wait(400).show(move).wait(100)
+    if (move === null) this.wait(2100).show(null).wait(500)
+    return this
   }
 
   scenes(): SceneId[] {

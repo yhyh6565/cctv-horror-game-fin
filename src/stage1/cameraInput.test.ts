@@ -49,6 +49,20 @@ describe('04A 카메라 입력', () => {
     expect(calibration.scissors).toBe('thumb-index')
   })
 
+  it('같은 사람의 평소 손바닥과 18% 이상 큰 손바닥으로 접촉 거리를 보정한다', () => {
+    const calibration = new Calibration()
+    calibration.palm = 0.1
+    calibration.capture()
+    calibration.palm = 0.11
+    calibration.capture()
+    expect(calibration.reachPalm).toBe(0)
+    calibration.palm = 0.15
+    calibration.capture()
+    expect(calibration.depth(0.099)).toBe(0)
+    expect(calibration.depth(0.125)).toBeCloseTo(0.5)
+    expect(calibration.depth(0.16)).toBe(1)
+  })
+
   it('최근 1초 표본에서 손 소실 비율이 20%를 넘을 때만 위치 도움을 표시한다', () => {
     const calibration = new Calibration()
     for (const t of [0, 200, 400, 600, 800, 1000]) calibration.sample(t, t !== 400, null, null)

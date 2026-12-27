@@ -9,7 +9,28 @@ const CALIBRATION_TRY_MS = CALIB_TRY_S * 1000
 const BOTTOM_WRIST = 0.92
 const BOTTOM_PALM = 0.78
 
+export const CONTACT_DEPTH = .96
+const MIN_REACH_GAIN = .18
+
 export class Calibration {
+  restPalm = 0
+  reachPalm = 0
+  palm = 0
+
+  get canCapture() {
+    return this.palm > 0 && (!this.restPalm || this.palm >= this.restPalm * (1 + MIN_REACH_GAIN))
+  }
+
+  capture() {
+    if (!this.canCapture || this.reachPalm) return
+    if (!this.restPalm) this.restPalm = this.palm
+    else this.reachPalm = this.palm
+  }
+
+  depth(palm: number) {
+    return this.reachPalm ? Math.max(0, Math.min(1, (palm - this.restPalm) / (this.reachPalm - this.restPalm))) : 0
+  }
+
   index = 0
   failures = 0
   warn = false
@@ -18,7 +39,8 @@ export class Calibration {
   private startedAt: number | null = null
   private tryAt: number | null = null
 
-  sample(t: number, present: boolean, gesture: Gesture | null, scissors: ScissorsKind | null) {
+  sample(t: number, present: boolean, gesture: Gesture | null, scissors: ScissorsKind | null, palm = 0) {
+    this.palm = gesture === 'paper' ? palm : 0
     if (this.scissors) return
     this.startedAt ??= t
     this.samples.push({ t, present })

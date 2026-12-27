@@ -9,30 +9,22 @@ export const HAND_LOST_WARN_S = 3.0
 export const HAND_LOST_SCARE_S = 5.0
 /** 손 소실 중 거울 속 손이 손톱으로 유리를 긁기 시작(5초 점프스케어 직전) (§11.1 공격 ①·§12.1) — (제안) §19-13 */
 export const HAND_LOST_SCRATCH_S = 4.0
-/** 2단계 박자 반응: 손이 감지된 시점부터 인식된 손 모양이 나와야 하는 시간 (§12.2) */
-export const DEAD_REACT_S = 1.5
-/** 2단계 박자 반응 절대 상한: 박자 신호 뒤 이 안에 손이 끝내 감지되지 않으면 미응답 (§12.2) */
-export const DEAD_ABS_CAP_S = 4.0
 /** 귀신 질문 응답 제한 (§7.2) */
 export const QUESTION_TIMEOUT_S = 10.0
 /** 1단계 판 수 (§6) */
 export const STAGE1_ROUNDS = 3
 /** §12.5: 입력 창 안에서 같은 수를 유지해 확정하는 시간 */
-export const STAGE1_HOLD_S = 3.0
+export const CHOICE_HOLD_S = 3.0
 /** 탑승 뒤 혼자 움직이기까지, 층 버튼이 눌리는 시간 (§4.1) — (제안) §19-11 */
 export const PANEL_WINDOW_S = 5.0
 /** 검지 끝이 버튼에 머물러야 눌리는 시간 (§4.1) — (제안) §19-11 */
 export const PANEL_PRESS_HOLD_MS = 500
 /** 1단계 판이 열린 뒤 확정 모양 없이 이만큼 지나면 거울 속 손이 유리를 쾅 친다(경고, 벌 없음) (§6) */
 export const STAGE1_STALL_WARN_S = 5.0
-/** 1단계 판이 열린 뒤 확정 모양 없이 이만큼 지나면 한 번 더 치고 그 판은 패 (§6) */
+/** 1단계 선택 마감 (§6) */
 export const STAGE1_STALL_LOSE_S = 10.0
-/** 2단계 연속 비김 허용. 다음 연속 보는 패 (§7.1) */
-export const STAGE2_DRAW_LIMIT = 2
-/** 2단계 박자 간격 (§7) — (제안) §19-5 */
-export const STAGE2_BEAT_S = 3.0
-/** 비김마다 박자 간격 배율 (§7) — (제안) §19-5 */
-export const STAGE2_BEAT_SPEEDUP = 0.8
+/** 2단계 모든 판에 같은 마감 (§7) */
+export const STAGE2_DEADLINE_S = 5
 /** 손가락 묶기 주머니 시간: 아래 가장자리로 빠진 손이 이만큼 뒤에 돌아오면 묶인 손 (§8) — (제안) §19-2 */
 export const BIND_HIDE_S = 2.5
 /** 11번 버티는 시간, 2단계 대답 0/1/2회 (§9.3) */
@@ -66,3 +58,18 @@ export const PALM_PRINT_FADE_S = 2.0
 
 /** 1단계 층: 시작 층과 판마다 오르는 층 (§6) — (제안) §19-11 */
 export const STAGE1_FLOORS = [1, 5, 9, 12] as const
+
+/** 두 대결의 활성 시계 (ms). */
+export const DUEL_TIMING = {
+  round: { 1: { prepare: STAGE1_STALL_LOSE_S * 1000, grip: 5_200 }, 2: { prepare: STAGE2_DEADLINE_S * 1000, grip: 4_700 } },
+  fist: 400,
+  stable: GESTURE_DEBOUNCE_MS,
+  answerWindow: 500,
+  answerStable: 150,
+  firstGuide: 700,
+  firstBeats: [1_400, 2_100, 2_800],
+  repeatBeats: [700, 1_400, 2_100],
+  warn: HAND_LOST_WARN_S * 1000,
+  scratch: HAND_LOST_SCRATCH_S * 1000,
+  lost: HAND_LOST_SCARE_S * 1000,
+} as const

@@ -1,11 +1,12 @@
 import { Environment, Lightformer } from '@react-three/drei'
-import type { ReactNode } from 'react'
+import { useFrame } from '@react-three/fiber'
+import { useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import * as THREE from 'three'
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
 import { CallPlate, CarPanel, useButtonLabels, useFloorDisplay } from './Controls'
 import { DustRim, SurfaceDetail, useAgeDetails, useSurfaceDetails, type AgeDetails, type SurfaceDetails } from './details'
 import { CarDoors, useDoorMotion, type DuelDoorStage, type MirrorLight } from './Doors'
-import { Doorway, useDoorwayLighting } from './Doorway'
+import { Doorway, useDoorwayLighting, type CabinLighting } from './Doorway'
 import { CORRIDOR, DOOR, DOOR_STAGES, MIRROR, MIRROR_FRAME_WIDTH, RAIL, ROOM } from './layout'
 import { Box, useSpaceMaterials, type SpaceFinish, type SpaceMaterials, type Vec3 } from './surfaces'
 import { GLASS_TINT, GLASS_TRANSMIT, GLASS_TRANSMIT_FIRST, MIRROR_COPIES_DEFAULT } from '../../../spikes/mirror/tuning'
@@ -29,6 +30,7 @@ export interface ElevatorSpaceProps {
   activeSeconds?: () => number
   doorChangedAt?: number
   doorFrom?: number
+  flutterSince?: number
   floorChangedAt?: number
   landingNotice?: ReactNode
   corridor?: boolean
@@ -49,18 +51,35 @@ const BULKHEAD = 0.035
 const JAMB_BACKING_INSET = 0.0015
 const NO_MIRROR_LIGHT: MirrorLight = { shaft: 0, spill: 0, fill: 0 }
 
+const CABIN_CRIMSON = new THREE.Color('#ff527f')
+
 function Fluorescent({
-  at, length, material, warmth, intensity,
+  at, length, material, warmth, intensity, cabin,
 }: {
   at: Vec3; length: number; material: THREE.Material; warmth: string; intensity: number
+  cabin?: RefObject<CabinLighting>
 }) {
   const tubeRadius = 0.011
+  const tube = useRef<THREE.MeshBasicMaterial>(null)
+  const down = useRef<THREE.RectAreaLight>(null)
+  const up = useRef<THREE.RectAreaLight>(null)
+  const white = useMemo(() => new THREE.Color(warmth), [warmth])
+  const glow = useMemo(() => white.clone().multiplyScalar(2.15), [white])
+  useFrame(() => {
+    if (!cabin || !tube.current || !down.current || !up.current) return
+    const { white: dim, red } = cabin.current
+    down.current.color.copy(white).lerp(CABIN_CRIMSON, red)
+    up.current.color.copy(down.current.color)
+    down.current.intensity = intensity * dim
+    up.current.intensity = down.current.intensity * 0.29
+    tube.current.color.copy(down.current.color).multiplyScalar(2.15 * dim)
+  })
   return (
     <group position={at}>
       <Box at={[0, 0, 0]} size={[0.085, 0.029, length + 0.054]} material={material} />
       <mesh position={[0, -0.021, 0]} rotation={[Math.PI / 2, 0, 0]}>
         <cylinderGeometry args={[tubeRadius, tubeRadius, length, 14]} />
-        <meshBasicMaterial color={new THREE.Color(warmth).multiplyScalar(2.15)} />
+        <meshBasicMaterial ref={tube} color={glow} />
       </mesh>
       {[-1, 1].map((side) => (
         <mesh key={side} position={[0, -0.021, side * (length / 2 - 0.014)]}
@@ -68,9 +87,10 @@ function Fluorescent({
           <cylinderGeometry args={[0.014, 0.014, 0.034, 14]} />
         </mesh>
       ))}
-      <rectAreaLight position={[0, -0.041, 0]} rotation={[-Math.PI / 2, 0, 0]}
+      <rectAreaLight ref={down} name={cabin ? 'cabin-downlight' : undefined}
+        position={[0, -0.041, 0]} rotation={[-Math.PI / 2, 0, 0]}
         args={[warmth, intensity, 0.082, length]} />
-      <rectAreaLight position={[0, -0.147, 0]} rotation={[Math.PI / 2, 0, 0]}
+      <rectAreaLight ref={up} position={[0, -0.147, 0]} rotation={[Math.PI / 2, 0, 0]}
         args={[warmth, intensity * 0.29, 0.069, length]} />
     </group>
   )
@@ -299,7 +319,7 @@ export function ElevatorSpace(props: ElevatorSpaceProps) {
   const gap = duel ? DOOR_STAGES[door.stage].gap : door.open ? DOOR.width : 0
   const pose = useDoorMotion(gap, duel ? door.stage : undefined, !!props.snapDoors, props.activeSeconds, props.doorChangedAt, props.doorFrom)
   const light = duel ? props.mirrorLight : NO_MIRROR_LIGHT
-  const doorway = useDoorwayLighting(pose, duel ? door.stage : 0, light, materials.concreteFloor.map, props.activeSeconds, props.doorChangedAt)
+  const doorway = useDoorwayLighting(pose, duel ? door.stage : 0, light, materials.concreteFloor.map, props.activeSeconds, props.doorChangedAt, props.flutterSince)
 
   function room(reflection: MirrorRoom | null, flipped = false) {
     return (
@@ -317,8 +337,8 @@ export function ElevatorSpace(props: ElevatorSpaceProps) {
         <CarPanel materials={materials} detail={detail} display={display} labels={labels} ledOn={props.ledOn} litButtons={props.litButtons}
           flipped={flipped} aged={aged} activeSeconds={props.activeSeconds} floorChangedAt={props.floorChangedAt} onOpenButton={reflection ? undefined : props.onOpenButton} />
         <Rail at={[0, RAIL.y, D / 2 - RAIL.offset]} length={1.36} across materials={materials} detail={detail} aged={aged} />
-        <Fluorescent at={[-0.33, H - 0.026, 0]} length={0.95} material={materials.liner} warmth="#e0e7dc" intensity={23} />
-        <Fluorescent at={[0.33, H - 0.026, 0]} length={0.95} material={materials.liner} warmth="#e0e7dc" intensity={23} />
+        <Fluorescent at={[-0.33, H - 0.026, 0]} length={0.95} material={materials.liner} warmth="#e0e7dc" intensity={23} cabin={doorway.cabin} />
+        <Fluorescent at={[0.33, H - 0.026, 0]} length={0.95} material={materials.liner} warmth="#e0e7dc" intensity={23} cabin={doorway.cabin} />
         {duel && <Doorway light={doorway} reflected={!!reflection} />}
         {props.renderHand?.(reflection)}
       </>
