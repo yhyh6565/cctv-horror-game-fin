@@ -4,11 +4,12 @@ import { Suspense, useEffect, useMemo, type RefObject } from 'react'
 import * as THREE from 'three'
 import { ElevatorSpace } from '../components/space/ElevatorSpace'
 import { CAMERA_C, CAMERA_OPEN_BUTTON, CAR_PANEL, CORRIDOR, DOOR_STAGES, EYE_HEIGHT, PANEL_BUTTONS, ROOM } from '../components/space/layout'
-import type { SpaceFinish } from '../components/space/surfaces'
+import { Box, type SpaceFinish, type SpaceMaterials } from '../components/space/surfaces'
 import { Post } from '../../spikes/mirror/Post'
 import type { HandStore } from '../spikes/hand/handInput'
 import type { FloorTarget, HitArea } from './cameraInput'
 import { Hands } from './Hands'
+import { optimizeAreaLightMaterials } from './areaLightMaterials'
 import type { HandFrames } from './handFrames'
 import { wipeAnswer } from './frost'
 import { GLASS, WALK, type StagePlayer } from './presentation'
@@ -203,7 +204,7 @@ function CameraRig({ player, targets, overlay, onDoorPan }: {
 }
 
 // Paint the answer on the same plane as the condensation so it stays on the glass during the turn.
-function CorridorWindow({ player }: { player: StagePlayer }) {
+function CorridorWindow({ player, materials }: { player: StagePlayer; materials: SpaceMaterials }) {
   const frost = useMemo(() => {
     const canvas = document.createElement('canvas')
     const w = canvas.width = 1024
@@ -276,7 +277,7 @@ function CorridorWindow({ player }: { player: StagePlayer }) {
     frost.writing.needsUpdate = true
   })
   return <group position={[0, 1.45, CORRIDOR.startZ + 0.05]}>
-    <mesh position={[0, -0.25, 0]}><boxGeometry args={[1.6, 2.4, 0.08]} /><meshStandardMaterial color="#454944" /></mesh>
+    <Box at={[0, -0.25, 0]} size={[CORRIDOR.width, CORRIDOR.height, 0.08]} material={materials.plaster} />
     <mesh position={[0, 0, 0.05]}><boxGeometry args={[1.22, .98, .055]} /><meshStandardMaterial color="#292d2a" /></mesh>
     <mesh position={[0, 0, .082]}><planeGeometry args={[1.1, .86]} />
       <meshBasicMaterial map={frost.texture} />
@@ -287,14 +288,14 @@ function CorridorWindow({ player }: { player: StagePlayer }) {
     {[-1, 1].map(s => <group key={s}>
       <mesh position={[0, s * .441, .091]}><boxGeometry args={[1.14, .023, .021]} /><meshStandardMaterial color="#181d19" /></mesh>
       <mesh position={[s * .561, 0, .091]}><boxGeometry args={[.023, .86, .021]} /><meshStandardMaterial color="#181d19" /></mesh>
-      <mesh position={[0, s * .471, .091]}><boxGeometry args={[1.22, .038, .056]} /><meshStandardMaterial color="#849089" roughness={.42} /></mesh>
-      <mesh position={[s * .591, 0, .091]}><boxGeometry args={[.038, .905, .056]} /><meshStandardMaterial color="#749088" roughness={.36} /></mesh>
+      <Box at={[0, s * .471, .091]} size={[1.22, .038, .056]} radius={0.0025} material={materials.trim} />
+      <Box at={[s * .591, 0, .091]} size={[.038, .905, .056]} radius={0.0025} material={materials.trim} />
       <mesh position={[s * .582, 0, .12]}><boxGeometry args={[.003, .905, .003]} /><meshBasicMaterial color="#6a756d" /></mesh>
       {[-1, 1].map(side => <mesh key={side} position={[s * .594, side * .427, .12]}>
         <sphereGeometry args={[.007, 8, 6]} /><meshStandardMaterial color="#292622" />
       </mesh>)}
     </group>)}
-    <mesh position={[0, -.5, .108]}><boxGeometry args={[1.28, .027, .164]} /><meshStandardMaterial color="#a1a99b" /></mesh>
+    <Box at={[0, -.5, .108]} size={[1.28, .027, .164]} radius={0.003} material={materials.steel} />
   </group>
 }
 
@@ -326,6 +327,14 @@ function RepairNotice() {
     <planeGeometry args={[0.205, 0.247]} />
     <meshStandardMaterial map={texture} emissiveMap={texture} emissive="#777264" emissiveIntensity={0.5} />
   </mesh>
+}
+
+// Suspense has mounted the room and the hand's skin/contact material hooks.
+// Revisit only when the stage switches its room or hand assembly.
+function StageAreaLights({ view, roomChange }: { view: StagePlayer['view']; roomChange: boolean }) {
+  const scene = useThree(state => state.scene)
+  useEffect(() => { optimizeAreaLightMaterials(scene) }, [scene, view, roomChange])
+  return null
 }
 
 function SpaceReady({ onReady }: { onReady: (ready: boolean) => void }) {
@@ -361,6 +370,7 @@ export function StageScene({ player, store, targets, frames, overlay, onReady, o
   onDoorPan: (pan: number) => void
   onRendererReady: (ready: boolean) => void
 }) {
+  const duelGlass = player.view === 'stage1' || player.view === 'stage2'
   const { red, floorRed } = DOOR_STAGES[player.doorStage]
   return (
     <Canvas aria-label="엘리베이터와 거울" camera={{ near: 0.025, far: 36, fov: CAMERA_C.fov }} dpr={[1, 2]}
@@ -371,7 +381,7 @@ export function StageScene({ player, store, targets, frames, overlay, onReady, o
       <RenderWatch onError={onError} />
       <CameraRig player={player} targets={targets} overlay={overlay} onDoorPan={onDoorPan} />
       <Suspense fallback={null}>
-        <ElevatorSpace finish={CABIN} door={player.duel ? { mode: 'duel', stage: player.doorStage } : { mode: 'normal', open: player.actualDoor }}
+        <ElevatorSpace finish={CABIN} duelMirror={duelGlass} door={player.duel ? { mode: 'duel', stage: player.doorStage } : { mode: 'normal', open: player.actualDoor }}
           activeSeconds={player.seconds} doorChangedAt={player.doorChangedAt / 1000} doorFrom={player.doorFrom}
           floorChangedAt={player.floorChangedAt === undefined ? undefined : player.floorChangedAt / 1000}
           flutterSince={player.flutterSince}
@@ -381,10 +391,12 @@ export function StageScene({ player, store, targets, frames, overlay, onReady, o
           litButtons={player.view === 'no11' && player.state.hold.inside ? ['open']
             : player.state.panel.pressedFloor === null ? [] : [String(player.rideFloor)]}
           landingNotice={player.view === 'no3' ? undefined : <RepairNotice />}
+          renderLandingEnd={player.view === 'no3'
+            ? materials => <CorridorWindow player={player} materials={materials} /> : undefined}
           onCall={player.view === 'corridor' ? () => player.callLift() : undefined} />
-        {(player.view === 'no3' || player.view === 'no10') && <CorridorWindow player={player} />}
-        <Hands player={player} store={store} frames={frames} />
+        <Hands player={player} store={store} frames={frames} duelGlass={duelGlass} />
         <Post on msaa={4} paused={() => player.paused} />
+        <StageAreaLights view={player.view} roomChange={player.phase === 'change'} />
         <SpaceReady onReady={onReady} />
       </Suspense>
     </Canvas>

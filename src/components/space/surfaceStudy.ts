@@ -27,7 +27,7 @@ function body(x: number, y: number, rx: number, ry: number) {
   return fade(1 - Math.hypot(x / rx, y / ry))
 }
 
-type Mask = (u: number, v: number, grain: number) => readonly [deposit: number, polish: number]
+type Mask = (u: number, v: number, grain: number) => readonly [deposit: number, polish: number, ambient?: number]
 function coatMap(width: number, height: number, mask: Mask) {
   const canvas = document.createElement('canvas')
   canvas.width = width
@@ -37,10 +37,11 @@ function coatMap(width: number, height: number, mask: Mask) {
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const grain = lattice(x, y, 2732)
-      const [deposit, polish] = mask((x + 0.5) / width, 1 - (y + 0.5) / height, grain)
+      const [deposit, polish, ambient = 1] = mask((x + 0.5) / width, 1 - (y + 0.5) / height, grain)
       const i = (y * width + x) * 4
       img.data[i] = clamp(deposit) * 255
       img.data[i + 1] = clamp(polish) * 255
+      img.data[i + 2] = clamp(ambient) * 255
       img.data[i + 3] = 255
     }
   }
@@ -56,7 +57,7 @@ const JAMB_MASK_HEIGHT = 1.46
 
 /** Roughness and pigment are sampled on the actual lit surface in metre coordinates. */
 function coated(base: THREE.MeshStandardMaterial, map: THREE.Texture, coord: string, tint: string,
-  { local = false, matte = 0.32, wet = false } = {}) {
+  { local = false, matte = 0.32, wet = false, ambient = false } = {}) {
   const material = base.clone()
   material.onBeforeCompile = (shader) => {
     shader.uniforms.studyMap = { value: map }
@@ -73,7 +74,8 @@ function coated(base: THREE.MeshStandardMaterial, map: THREE.Texture, coord: str
         #include <map_fragment>
         vec3 p = vStudyPosition;
         vec2 studyUv = ${coord};
-        vec2 wear = texture2D(studyMap, clamp(studyUv, 0.0, 1.0)).rg;
+        vec3 studySample = texture2D(studyMap, clamp(studyUv, 0.0, 1.0)).rgb;
+        vec2 wear = studySample.rg;
         wear *= step(0.0, studyUv.x) * step(studyUv.x, 1.0) * step(0.0, studyUv.y) * step(studyUv.y, 1.0);
         // Retain the substrate's grain in the deposit, including on brushed metal.
         float substrate = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
@@ -88,8 +90,13 @@ function coated(base: THREE.MeshStandardMaterial, map: THREE.Texture, coord: str
         #include <metalnessmap_fragment>
         metalnessFactor *= 1.0 - wear.r * 0.47;
       `)
+    if (ambient) shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', `
+      #include <aomap_fragment>
+      reflectedLight.indirectDiffuse *= studySample.b;
+      reflectedLight.indirectSpecular *= studySample.b;
+    `)
   }
-  material.customProgramCacheKey = () => `wear-study:${local}:${wet}:${coord}`
+  material.customProgramCacheKey = () => `wear-study:${local}:${wet}:${ambient}:${coord}`
   return material
 }
 
@@ -120,8 +127,12 @@ export function studySurfaces(base: Record<'paint' | 'plaster' | 'trim' | 'concr
     const corner = fade((Math.abs(x) - 0.53) * 5) * fade((v - 0.32) * 2) * 0.55
     const embedded = noise(x * 117, z * 103, 60)
     const porous = fade((macro * 0.48 + texture * 0.32 + embedded * 0.20 - 0.20) * 2.2)
+    // The blue channel stores the contact shadow at the wall and parapet.
+    // Their cross-section continues beyond the wear patch along the landing.
+    const edgeDistance = Math.min(x + CORRIDOR.width / 2, CORRIDOR.rail.minX - x)
+    const ambient = 0.49 + 0.51 * fade(edgeDistance / 0.19)
     return [(streak + runs * 0.7 + corner) *
-      (0.47 + porous * 0.53) * (0.22 + macro * 0.29 + texture * 0.34 + embedded * 0.26 + grain * 0.14) * 1.78, 0]
+      (0.47 + porous * 0.53) * (0.22 + macro * 0.29 + texture * 0.34 + embedded * 0.26 + grain * 0.14) * 1.78, 0, ambient]
   })
   const jamb = coatMap(224, 400, (u, v, grain) => {
     const x = JAMB_START + u * (ROOM.W / 2 - JAMB_START)
@@ -163,7 +174,7 @@ export function studySurfaces(base: Record<'paint' | 'plaster' | 'trim' | 'concr
     jambPaint: coated(base.paint, jamb, jambUV, '#6d6254'),
     jambPlaster: coated(base.plaster, jamb, jambUV, '#4c4439'),
     jambTrim: coated(base.trim, jamb, jambUV, '#796e62'),
-    concrete: coated(base.concreteFloor, landing, landingUV, '#3b332b'),
+    concrete: coated(base.concreteFloor, landing, landingUV, '#3b332b', { ambient: true }),
     rubber: coated(base.floor, rubber, `vec2(p.x/${ROOM.W}+0.5,p.z/${ROOM.D}+0.5)`, '#716f65',
       { local: true, matte: 0.68 }),
     rail: coated(base.lowerSteel, rail, `vec2(p.x/${DOOR.width}+0.5,abs(vStudyFacing.y)>0.5 ? 0.5 : -1.0)`, '#716b5d',

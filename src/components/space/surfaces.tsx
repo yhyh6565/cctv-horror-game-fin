@@ -1,10 +1,12 @@
 import { useTexture } from '@react-three/drei'
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { agedSteelMaps, buttonWearMap } from './aging'
 import { cabinMaterials, drawCabinGlass } from './cabinWear'
 import { doorWearMaterial, drawMirrorOil, stainedPanelMaps } from './horrorWear'
 import { CAR_LEAF_WIDTH } from './layout'
+import { clearResidentialTextures, useResidentialFinish, useResidentialSheets } from './residentialFinish'
 import { studySurfaces } from './surfaceStudy'
 
 export type Vec3 = [number, number, number]
@@ -136,6 +138,7 @@ function mirrorOilMaterial(alphaMap: THREE.Texture | null, grazing: boolean, stu
 // eslint-disable-next-line react-refresh/only-export-components -- Resource retry uses the same cache keys as the scene.
 export function clearSpaceTextures() {
   useTexture.clear(urls)
+  clearResidentialTextures()
 }
 
 // eslint-disable-next-line react-refresh/only-export-components -- The physical box and its materials share the metre-based UV convention.
@@ -146,6 +149,7 @@ export function useSpaceMaterials(finish: SpaceFinish) {
   const { concrete, brushedSteel, rubberTiles, fingerprints, aged } = finish
   const horror = aged === true && finish.horror === true
   const study = horror && finish.surfaceStudy === true
+  const sheets = useResidentialSheets(study)
   const wear = useMemo(() => {
     if (!aged) return null
     const { image: color } = textures.steel
@@ -187,16 +191,18 @@ export function useSpaceMaterials(finish: SpaceFinish) {
     return {
       steel: standard({ ...steelMaps, color: brushedSteel ? '#c0c2b9' : '#737673', metalness: 0.74, roughness: 0.83 }),
       lowerSteel: standard({ ...steelMaps, color: brushedSteel ? '#999d91' : '#626a62', metalness: 0.64, roughness: 0.84 }),
+      handrail: standard({ color: '#a8ada6', metalness: 0.86, roughness: 0.40,
+        roughnessMap: brushedSteel ? textures.steelRough : null }),
       trim: standard({ color: '#838982', metalness: 0.83, roughness: 0.42 }),
       darkTrim: standard({ color: '#333b36', metalness: 0.64, roughness: 0.5 }),
       liner: standard({ color: '#414743', roughness: 0.75 }),
       ceiling: standard({ color: '#a8ab9d', roughness: 0.83 }),
       floor: standard({ ...floorMaps, color: rubberTiles ? '#a6a59b' : '#33352f', roughness: 0.92 }),
-      plaster: standard({ ...concreteMaps, color: '#b8b8a8' }),
-      paint: standard({ ...concreteMaps, color: '#687e6e' }),
+      plaster: standard({ ...concreteMaps, color: '#b8b8a8', normalScale: new THREE.Vector2(0.21, 0.21) }),
+      paint: standard({ ...concreteMaps, color: '#687e6e', roughness: 0.62, normalScale: new THREE.Vector2(0.12, 0.12) }),
       concreteFloor: standard({ ...concreteMaps, color: '#737064' }),
       unitDoor: standard({ ...(brushedSteel ? { ...steelMaps, map: textures.steel, roughnessMap: textures.steelRough } : {}),
-        color: '#607369', roughness: 0.92, metalness: 0.23 }),
+        color: '#697971', roughness: 0.66, metalness: 0.12 }),
       pressedButton: standard({ color: '#4e514a', roughnessMap: wear?.buttons ?? null, roughness: 0.54, metalness: 0.34 }),
       wornButton: standard({ color: horror ? '#535851' : '#434944',
         roughnessMap: wear?.buttons ?? null, roughness: horror ? 0.64 : 0.73, metalness: 0.31 }),
@@ -207,8 +213,9 @@ export function useSpaceMaterials(finish: SpaceFinish) {
 
   const surfaceStudy = useMemo(() => study ? studySurfaces(material) : null, [material, study])
   useEffect(() => () => surfaceStudy?.dispose(), [surfaceStudy])
+  const residential = useResidentialFinish(sheets, material)
   const cabinWear = useMemo(() => study && surfaceStudy
-    ? cabinMaterials(material.steel, material.lowerSteel, surfaceStudy.rubber) : null, [material, study, surfaceStudy])
+    ? cabinMaterials(material.steel, material.lowerSteel, surfaceStudy.rubber, residential?.walls, residential?.rubber, residential?.rubberNormal) : null, [material, study, surfaceStudy, residential])
   useEffect(() => () => cabinWear?.dispose(), [cabinWear])
 
   const contactWear = useMemo(() => {
@@ -224,8 +231,10 @@ export function useSpaceMaterials(finish: SpaceFinish) {
     open.map = stain.open
     open.roughnessMap = stain.openRoughness
     open.roughness = 0.42
-    return { door: doorWearMaterial(material.steel, CAR_LEAF_WIDTH, study), panel, open }
-  }, [horror, study, material])
+    const leaves = sheets?.['sliding-leaves'].image
+    return { door: doorWearMaterial(material.steel, CAR_LEAF_WIDTH, study,
+      leaves instanceof HTMLImageElement ? leaves : undefined), panel, open }
+  }, [horror, study, material, sheets])
 
   useEffect(() => () => {
     if (!contactWear) return
@@ -242,14 +251,14 @@ export function useSpaceMaterials(finish: SpaceFinish) {
     material.fingerprint.alphaMap?.dispose()
     Object.values(material).forEach((item) => item.dispose())
   }, [material])
-  return useMemo(() => ({ ...material, contactWear, surfaceStudy, cabinWear }), [material, contactWear, surfaceStudy, cabinWear])
+  return useMemo(() => ({ ...material, contactWear, surfaceStudy, cabinWear, residential }), [material, contactWear, surfaceStudy, cabinWear, residential])
 }
 
 export type SpaceMaterials = ReturnType<typeof useSpaceMaterials>
 
 /** UV distances follow the physical face dimensions; UV origin can follow a wall across its paint line. */
 export function Box({
-  at, size, material, uvOrigin = [0, 0, 0], uvInMetres = true, name,
+  at, size, material, uvOrigin = [0, 0, 0], uvInMetres = true, name, radius = 0,
 }: {
   at: Vec3
   size: Vec3
@@ -257,12 +266,13 @@ export function Box({
   uvOrigin?: Vec3
   uvInMetres?: boolean
   name?: string
+  radius?: number
 }) {
   const [width, height, depth] = size
   const [x, y, z] = uvOrigin
   const hasMaps = uvInMetres && 'map' in material && !!material.map
   const geometry = useMemo(() => {
-    const box = new THREE.BoxGeometry(width, height, depth)
+    const box = radius ? new RoundedBoxGeometry(width, height, depth, 1, radius) : new THREE.BoxGeometry(width, height, depth)
     if (!hasMaps) return box
     const uv = box.attributes.uv
     const dimensions = [
@@ -270,14 +280,15 @@ export function Box({
       [width, depth, x, -z], [width, depth, x, z],
       [width, height, x, y], [width, height, -x, y],
     ]
+    const verticesPerFace = uv.count / 6
     for (const [face, [u, v, shiftU, shiftV]] of dimensions.entries()) {
-      for (let corner = 0; corner < 4; corner++) {
-        const i = face * 4 + corner
+      for (let corner = 0; corner < verticesPerFace; corner++) {
+        const i = face * verticesPerFace + corner
         uv.setXY(i, (uv.getX(i) - 0.5) * u + shiftU, (uv.getY(i) - 0.5) * v + shiftV)
       }
     }
     return box
-  }, [width, height, depth, x, y, z, hasMaps])
+  }, [width, height, depth, x, y, z, hasMaps, radius])
 
   useEffect(() => () => geometry.dispose(), [geometry])
   return <mesh name={name} position={at} material={material} geometry={geometry} />

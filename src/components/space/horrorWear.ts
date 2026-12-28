@@ -81,15 +81,17 @@ const TILE_ORIGINS = [4, 258, 512] as const
 const tileTop = 4
 
 /** Move the original metre UVs into a leaf column or the clean edge column. */
-export function fitDoorAtlasUV(geometry: THREE.BoxGeometry, leaf: 0 | 1, width: number, height: number, depth: number) {
+export function fitDoorAtlasUV(geometry: THREE.BoxGeometry, leaf: 0 | 1, width: number, height: number, depth: number, paintedExterior = false) {
   const uv = geometry.attributes.uv
+  const verticesPerFace = uv.count / 6
   const sizes = [[depth, height], [depth, height], [width, depth], [width, depth], [width, height], [width, height]]
   for (const [face, [faceWidth, faceHeight]] of sizes.entries()) {
     const tile = face === 4 ? leaf : COMMON_TILE
     const origin = TILE_ORIGINS[tile]
-    for (let corner = 0; corner < 4; corner++) {
-      const i = face * 4 + corner
-      const x = origin + ((uv.getX(i) - 0.5) * faceWidth / width + 0.5) * LEAF_TILE[0]
+    for (let corner = 0; corner < verticesPerFace; corner++) {
+      const i = face * verticesPerFace + corner
+      const u = (uv.getX(i) - 0.5) * faceWidth / width + 0.5
+      const x = origin + (face === 5 && paintedExterior ? (1 - leaf + u) / 2 : u) * LEAF_TILE[0]
       const y = tileTop + ((0.5 - uv.getY(i)) * faceHeight / height + 0.5) * LEAF_TILE[1]
       uv.setXY(i, x / ATLAS_WIDTH, 1 - y / ATLAS_HEIGHT)
     }
@@ -209,13 +211,24 @@ function dentNormal(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: n
   ctx.putImageData(data, cx - extent, cy - extent)
 }
 
-export function doorWearMaterial(steel: THREE.MeshStandardMaterial, width: number, study = false) {
+export function doorWearMaterial(steel: THREE.MeshStandardMaterial, width: number, study = false, patina?: HTMLImageElement) {
   const color = canvas(ATLAS_WIDTH, ATLAS_HEIGHT)
   const rough = canvas(ATLAS_WIDTH, ATLAS_HEIGHT)
   const normal = canvas(ATLAS_WIDTH, ATLAS_HEIGHT, true)
   copySteelTile(color, steel.map, '#fff', width)
   copySteelTile(rough, steel.roughnessMap, '#fff', width)
   copySteelTile(normal, steel.normalMap, '#8080ff', width)
+  if (patina) {
+    const [w, h] = LEAF_TILE
+    color.save()
+    color.drawImage(patina, TILE_ORIGINS[COMMON_TILE], tileTop, w, h)
+    for (const side of [0, 1]) {
+      color.globalAlpha = .48
+      color.drawImage(patina, side * patina.width / 2, 0, patina.width / 2, patina.height,
+        TILE_ORIGINS[side], tileTop, w, h)
+    }
+    color.restore()
+  }
   DOOR_WIPES.forEach((wipes, side) => {
     const origin = TILE_ORIGINS[side]
     for (const ctx of [color, rough]) {

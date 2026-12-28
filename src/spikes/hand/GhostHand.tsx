@@ -9,6 +9,7 @@ import { makeCutMaterial, makeSkinMaterial, type Knuckle } from './ghostSkin'
 import { FINGERS, type Finger, type ScissorsKind } from './landmarks'
 import { BindingPen } from './BindingPen'
 import { alignPen, PEN_HALF } from './penPose'
+import { palmAgainstGlass, pressSkinAtGlass, type ContactGlass } from './palmContact'
 import { MIRROR, type SharedPose } from './handSpace'
 
 export const GHOST_URL = '/models/ghost-hand.glb'
@@ -48,9 +49,10 @@ function thumbFistLocals(scene: THREE.Object3D, restNail: THREE.Vector3): THREE.
 const THUMB_REST_NAIL = new THREE.Vector3(0.718, -0.435, -0.544)
 
 
-export function GhostHand({ pose, onPalmLen, binding, onLandmarks, includeWristEnd = false, paused }: {
+export function GhostHand({ pose, onPalmLen, binding, onLandmarks, includeWristEnd = false, paused, contactGlass }: {
   pose: RefObject<SharedPose>; onPalmLen: (m: number) => void; binding?: ScissorsKind | null
   onLandmarks?: (points: THREE.Vector3[] | null) => void
+  contactGlass?: RefObject<ContactGlass>
   includeWristEnd?: boolean
   paused?: () => boolean
 }) {
@@ -110,14 +112,19 @@ export function GhostHand({ pose, onPalmLen, binding, onLandmarks, includeWristE
         const { center, radius } = m.geometry.boundingSphere!
         m.material = makeCutMaterial(center.clone(), radius)
       }
-      if (m.material !== old) materials.set(m, old)
+      if (m.material !== old) {
+        if (contactGlass) pressSkinAtGlass(m.material as THREE.MeshPhysicalMaterial, contactGlass.current)
+        materials.set(m, old)
+      }
     })
     return () => materials.forEach((old, mesh) => {
       (mesh.material as THREE.Material).dispose()
       mesh.material = old
     })
-  }, [scene, onPalmLen, detail])
+  }, [scene, onPalmLen, detail, contactGlass])
 
+  const contactRig = useMemo(() => contactGlass ? palmAgainstGlass(scene) : null, [scene, contactGlass])
+  useEffect(() => () => contactRig?.release(), [contactRig])
   const q = useMemo(() => new THREE.Quaternion(), [])
   const root = useRef<THREE.Group>(null)
   const pen = useRef<THREE.Group>(null)
@@ -162,6 +169,7 @@ export function GhostHand({ pose, onPalmLen, binding, onLandmarks, includeWristE
       g.matrix.multiplyMatrices(MIRROR, hw.basis)
       g.matrixWorldNeedsUpdate = true
     }
+    if (contactGlass) contactRig?.openThumb(contactGlass.current)
     const { base, tremble } = ghost
     for (const f of FINGERS) {
       joints[f].forEach((j, i) => {
@@ -205,6 +213,7 @@ export function GhostHand({ pose, onPalmLen, binding, onLandmarks, includeWristE
         }
       }
       g.matrix.elements[14] -= front + pose.current.glassGap
+      if (contactGlass) contactRig?.align(g.matrix, contactGlass.current)
       g.matrixWorldNeedsUpdate = true
     }
     if (onLandmarks) {

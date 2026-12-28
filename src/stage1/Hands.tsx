@@ -229,8 +229,11 @@ function AmbientHands({ store, player, frames }: { store: HandStore; player: Sta
   )
 }
 
-export function Hands(props: { store: HandStore; player: StagePlayer; frames: HandFrames }) {
+export function Hands(props: { duelGlass: boolean; store: HandStore; player: StagePlayer; frames: HandFrames }) {
   const { view, phase } = props.player
-  if ((view === 'stage1' || view === 'stage2') && phase !== 'change') return <DuelHands {...props} />
+  if (view === 'stage1' || view === 'stage2') return <>
+    <DuelHands {...props} />
+    {phase === 'change' && <AmbientHands {...props} />}
+  </>
   return <AmbientHands {...props} />
 }

@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { CAR_LEAF_CENTER as LEAF_CENTER, CAR_LEAF_WIDTH as LEAF_W, CORRIDOR,
   DOOR, DOOR_MOVE_S, DOOR_STAGES, NORMAL_DOOR_MOVE_S, ROOM, type DoorStage } from './layout'
 import { Box, type SpaceMaterials } from './surfaces'
@@ -64,12 +65,13 @@ export function useDoorMotion(gap: number, stage: DuelDoorStage | undefined, sna
 
 function LeafSurface({ leaf, materials }: { leaf: 0 | 1; materials: SpaceMaterials }) {
   const worn = materials.contactWear?.door
+  const paintedExterior = !!materials.residential
   const geometry = useMemo(() => {
     if (!worn) return null
-    const box = new THREE.BoxGeometry(...LEAF_SIZE)
-    fitDoorAtlasUV(box, leaf, ...LEAF_SIZE)
+    const box = new RoundedBoxGeometry(...LEAF_SIZE, 1, 0.0018)
+    fitDoorAtlasUV(box, leaf, ...LEAF_SIZE, paintedExterior)
     return box
-  }, [leaf, worn])
+  }, [leaf, worn, paintedExterior])
   useEffect(() => () => geometry?.dispose(), [geometry])
   if (!geometry || !worn) return <Box at={LEAF_AT} size={LEAF_SIZE} material={materials.steel} />
   return <mesh name="worn-inner-leaf" position={LEAF_AT} geometry={geometry} material={worn} />
@@ -149,7 +151,7 @@ export function CarDoors({
         const max = SILL_EDGES[i + 1] - (i < SILL_EDGES.length - 2 ? GROOVE_WIDTH / 2 : 0)
         return (
           <Box key={edge} at={[0, -GROOVE_DEPTH / 2, DOOR_Z + (min + max) / 2]}
-            size={[DOOR.width, GROOVE_DEPTH, max - min]} material={materials.surfaceStudy?.rail ?? materials.lowerSteel} />
+            size={[DOOR.width, GROOVE_DEPTH, max - min]} uvOrigin={[0, 0, (min + max) / 2]} material={materials.residential?.sill ?? materials.surfaceStudy?.rail ?? materials.lowerSteel} />
         )
       })}
       <SurfaceDetail at={[0, 0.0006, DOOR_Z]} size={[DOOR.width * 0.78, THRESHOLD_DEPTH * 0.92]}
@@ -160,7 +162,8 @@ export function CarDoors({
       {[-1, 1].map((side) => (
         <group key={side}>
           <Box at={[side * (DOOR.width / 2 + REVEAL_WIDTH / 2), DOOR.height / 2, DOOR_Z]}
-            size={[REVEAL_WIDTH, DOOR.height, THRESHOLD_DEPTH + 0.016]} material={materials.trim} />
+            radius={0.0022} size={[REVEAL_WIDTH, DOOR.height, THRESHOLD_DEPTH + 0.016]}
+            uvOrigin={[side * (DOOR.width + REVEAL_WIDTH) / 2, DOOR.height / 2, 0]} material={materials.residential?.fascia ?? materials.trim} />
           <Box at={[side * (DOOR.width / 2 + GASKET_INSET + GASKET_WIDTH / 2), DOOR.height / 2, FRONT_Z + 0.007]}
             size={[GASKET_WIDTH, DOOR.height, 0.005]} material={materials.darkTrim} />
           <SurfaceDetail at={[side * (DOOR.width / 2 + 0.014), 0.96, FRONT_Z + 0.009]}
@@ -168,7 +171,8 @@ export function CarDoors({
         </group>
       ))}
       <Box at={[0, DOOR.height + REVEAL_WIDTH / 2, DOOR_Z]}
-        size={[DOOR.width + REVEAL_WIDTH * 2, REVEAL_WIDTH, THRESHOLD_DEPTH + 0.016]} material={materials.trim} />
+        radius={0.0022} size={[DOOR.width + REVEAL_WIDTH * 2, REVEAL_WIDTH, THRESHOLD_DEPTH + 0.016]}
+        uvOrigin={[0, DOOR.height + REVEAL_WIDTH / 2, 0]} material={materials.residential?.fascia ?? materials.trim} />
     </group>
   )
 }
