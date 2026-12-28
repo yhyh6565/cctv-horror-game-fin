@@ -1,6 +1,6 @@
 # mirror-vn — HANDOFF
 
-Last session: 2026-12-27 | Status: **active — [04A 정보 체계](docs/player-journey.md#hud-flow)와 [결과 표시](docs/player-journey.md#outcome) 확정, 04A 머지 완료, [05A 농도 02](docs/implementation-guide.md#holo-02) 승인** | Branch: main (문서)
+Last session: 2026-12-28 | 04A 머지, 04B 접촉·혈흔 02 승인, [공간 미술 세 장면](docs/environment-art.md#views) 재작업. 05A 홀로그램 02는 외형 승인 상태.
 
 ## Where we left off
 
@@ -14,12 +14,9 @@ Last session: 2026-12-27 | Status: **active — [04A 정보 체계](docs/player-
 
 Linear [YEO-2700](https://linear.app/yeonhee-do/issue/YEO-2700)의 담당 티켓과 선행 관계를 따른다. 04A 작업본과 04C 증분을 가져올 때 공유 공간 패치를 중복 적용하지 않는다.
 
-04B는 Astra High로 [거울 앞 대표 장면](docs/implementation-guide.md#art-method)을 만들고 승인 후 전체 공간으로 확대한다. 04C는 조명 시안 승인 후 본편 연동이 남았다. [최종 화면 검토](docs/implementation-guide.md#hud-art-review)는 조명 통합 뒤 진행한다.
+04B는 Astra High로 세 장면 승인 후 확대한다. 전체 공간 01은 비교 기준이다. [후속 단계](docs/implementation-guide.md#glass-delivery)에서 3번의 기존 복도 창과 질문 생략을 제거한다. [최종 UI](docs/implementation-guide.md#hud-art-review)는 조명 통합 뒤 검토한다.
 
 [실패 연출](docs/player-journey.md#failure)과 [99번 마지막 손](docs/player-journey.md#swapped)은 확정했다. 마지막 손은 직접 조작 가능하고 무입력 시에도 자동 종료한다.
-
-## 사람 몫
-- 없음
 
 ## Context for Claude
 - `docs/PRD.md`가 판정·장면 전환의 단일 출처. 문서에 없는 규칙은 만들지 않는다.

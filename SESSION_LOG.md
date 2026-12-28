@@ -2,6 +2,10 @@
 
 <!-- Append new entries at the top. Format: ## YYYY-MM-DD -->
 
+## 2026-12-28
+
+#400 · 04B 접촉·혈흔 02 승인. 전체 공간 01의 과도한 청결과 구버전 복도 창 문답을 확인했다. [공간 미술](docs/environment-art.md)과 [단계별 인수 기준](docs/implementation-guide.md#glass-delivery)을 확정했다. 다음은 세 장면 비교다.
+
 ## 2026-12-27
 
 - YEO-2704 실기 승인, 게이트·빌드와 독립 리뷰 후 PR #13 머지. 본편 판정과 대결 화면 테스트 186개 통과. 04B는 병합된 공간을 기준으로 대표 컷 비교.

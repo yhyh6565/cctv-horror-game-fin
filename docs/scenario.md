@@ -13,7 +13,7 @@
 | 세 박자 | ‘가위’, ‘바위’, ‘보!’는 거울 위에서 읽힌다. 시스템은 수 미인식과 손 복귀처럼 필요한 예외만 알린다. | [박자](player-journey.md#first) · [재시도](player-journey.md#unreadable) |
 | 결과 | 상단 시스템은 ‘승리’, ‘패배’, ‘비김’으로 판정을 알린다. 두 수는 손 태그에 쓴다. 주인공의 반응은 하단에 둔다. | [동시 공개](player-journey.md#outcome) · [방 변화](player-journey.md#room) |
 | 이상층·귀신 질문 | 바뀌는 규칙은 중앙에서 읽고 넘긴다. 패배한 뒤에는 귀신의 질문을 유리의 핏글씨로 읽는다. | [2라운드](player-journey.md#second) · [응답](player-journey.md#question) |
-| 두 승리 | 첫 라운드는 계단으로 돌아간다. 두 번째 라운드는 한 가지를 묻고 김서린 거울에 쓰이는 답을 읽는다. | [경로](player-journey.md#routes) · [객실 거울](player-journey.md#glass) |
+| 두 승리 | 첫 라운드는 계단으로 돌아간다. 두 번째 라운드는 객실에 남아 같은 거울에 소원이나 질문을 한 번 전한다. 김이 닦이며 나타난 답을 읽고 계속하면 열림 버튼을 보며 버티기를 준비한다. | [경로](player-journey.md#routes) · [객실 거울](player-journey.md#glass) |
 | 버티기 | 검지로 열림 버튼을 누르는 방법과 유지 조건을 읽고 계속한다. | [버티기](player-journey.md#hold) |
 | 결말 | 마지막 이미지와 크레딧, 재시도 선택을 구분한다. | [여섯 결말](player-journey.md#ends) · [엔딩 이후](player-journey.md#retry) |
 
