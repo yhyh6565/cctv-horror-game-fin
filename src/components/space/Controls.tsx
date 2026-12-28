@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { CAR_PANEL, CORRIDOR, PANEL_BUTTONS, ROOM } from './layout'
 import { SurfaceDetail, type SurfaceDetails } from './details'
 import { Box, type SpaceMaterials } from './surfaces'
@@ -21,8 +22,17 @@ export function useFloorDisplay(value: string) {
     surface.width = 768
     surface.height = 288
     const ctx = surface.getContext('2d')!
-    ctx.fillStyle = '#140b08'
+    // A smoked lens catches the ceiling tube along the top of the recess.
+    // Paint it underneath the segments so every floor has the same contrast.
+    const lens = ctx.createLinearGradient(0, 0, surface.width * 0.13, surface.height)
+    lens.addColorStop(0, '#322e28')
+    lens.addColorStop(0.18, '#1e1b17')
+    lens.addColorStop(0.55, '#140e0b')
+    lens.addColorStop(1, '#100c0a')
+    ctx.fillStyle = lens
     ctx.fillRect(0, 0, surface.width, surface.height)
+    ctx.fillStyle = '#555147'
+    ctx.fillRect(2, 2, surface.width - 4, 2)
     const letters = Array.from(value)
     const textWidth = letters.reduce((width, character) => width + (character === '1' ? 27 : 44), 0)
     const scale = Math.min(3.05, (surface.width - 86) / textWidth)
@@ -89,6 +99,34 @@ export function useButtonLabels(aged = false) {
   return atlas
 }
 
+const INDICATOR_LIT = new THREE.Color('#ff4223')
+const INDICATOR_IDLE = new THREE.Color('#512919')
+
+function ButtonIndicators({ flipped, litButtons }: { flipped: boolean; litButtons: readonly string[] }) {
+  const lamps = useRef<THREE.InstancedMesh>(null)
+  useLayoutEffect(() => {
+    const mesh = lamps.current
+    if (!mesh) return
+    const matrix = new THREE.Matrix4()
+    PANEL_BUTTONS.forEach(({ position: [x, y, z] }, i) => {
+      const lampX = x + 0.017
+      mesh.setMatrixAt(i, matrix.makeTranslation(flipped ? 2 * CAR_PANEL.x - lampX : lampX, y + 0.009, z + 0.0005))
+    })
+    mesh.instanceMatrix.needsUpdate = true
+    mesh.computeBoundingSphere()
+  }, [flipped])
+  useLayoutEffect(() => {
+    const mesh = lamps.current
+    if (!mesh) return
+    PANEL_BUTTONS.forEach(({ id }, i) => mesh.setColorAt(i, litButtons.includes(id) ? INDICATOR_LIT : INDICATOR_IDLE))
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+  }, [litButtons])
+  return <instancedMesh name="panel-indicators" ref={lamps} args={[undefined, undefined, PANEL_BUTTONS.length]}>
+    <planeGeometry args={[0.004, 0.004]} />
+    <meshBasicMaterial toneMapped={false} />
+  </instancedMesh>
+}
+
 export function CarPanel({
   materials, detail, display, labels, ledOn, litButtons, flipped, aged, onOpenButton, activeSeconds, floorChangedAt,
 }: {
@@ -104,6 +142,8 @@ export function CarPanel({
   activeSeconds?: () => number
   floorChangedAt?: number
 }) {
+  const bezel = useMemo(() => new RoundedBoxGeometry(...PANEL_BUTTONS[0].size, BUTTON_DEPTH - 0.0014, 1, 0.0015), [])
+  useEffect(() => () => bezel.dispose(), [bezel])
   const plate = useRef<THREE.Group>(null)
   const ledMaterial = useRef<THREE.MeshBasicMaterial>(null)
   useFrame(() => {
@@ -118,7 +158,7 @@ export function CarPanel({
   return (
     <group ref={plate} name="car-controls">
       <SurfaceDetail at={[x, y, PANEL_Z + 0.0008]} size={[width + 0.027, height + 0.028]} material={detail.contact} />
-      <Box at={[x, y, PANEL_Z + backingDepth / 2]} size={[width, height, backingDepth]} material={materials.trim} />
+      <Box at={[x, y, PANEL_Z + backingDepth / 2]} size={[width, height, backingDepth]} radius={0.0022} material={materials.trim} />
       <Box name="panel-inner-plate" at={[x, y, PANEL_Z + depth - 0.001]} size={[width - 0.009, height - 0.009, 0.0018]}
         material={materials.contactWear?.panel ?? materials.darkTrim} uvInMetres={false} />
       <Box at={[x, led.y, PANEL_Z + led.depth - 0.0007]}
@@ -128,27 +168,22 @@ export function CarPanel({
         <meshBasicMaterial ref={ledMaterial} key={ledOn ? 'powered' : 'unpowered'} map={ledOn ? display : null}
           color={ledOn ? 'white' : '#100c0a'} toneMapped={false} />
       </mesh>
-      {PANEL_BUTTONS.map(({ id: button, position: [buttonX, by], size }) => {
+      {PANEL_BUTTONS.map(({ id: button, position: [buttonX, by] }) => {
         const bx = flipped ? 2 * x - buttonX : buttonX
-        const isLit = litButtons.includes(button)
         const at: [number, number, number] = [bx, by, PANEL_Z + open.depth - BUTTON_DEPTH / 2]
         const face = aged && button === 'open' ? materials.contactWear?.open ?? materials.pressedButton
           : aged && COMMON_BUTTON_WEAR.has(button) ? materials.wornButton : materials.liner
         return (
           <group key={button}>
-            <mesh name={`car-button-${button}`} position={at} material={materials.trim}
-              onClick={button === 'open' && onOpenButton ? (event) => { event.stopPropagation(); onOpenButton() } : undefined}>
-              <boxGeometry args={[...size, BUTTON_DEPTH - 0.0014]} />
-            </mesh>
+            <mesh name={`car-button-${button}`} position={at} material={materials.trim} geometry={bezel}
+              onClick={button === 'open' && onOpenButton ? (event) => { event.stopPropagation(); onOpenButton() } : undefined} />
             <Box name={`button-face-${button}`} at={[bx, by, PANEL_Z + open.depth - 0.0006]}
               size={[0.0418, 0.0278, 0.0012]} material={face} uvInMetres={false} />
-            <mesh position={[bx + (flipped ? -0.017 : 0.017), by + 0.009, PANEL_Z + open.depth + 0.0005]}>
-              <planeGeometry args={[0.004, 0.004]} />
-              <meshBasicMaterial color={isLit ? '#ff4223' : '#512919'} toneMapped={false} />
-            </mesh>
+
           </group>
         )
       })}
+      <ButtonIndicators flipped={flipped} litButtons={litButtons} />
       {!materials.contactWear && <SurfaceDetail at={[x, open.y + 0.014, PANEL_Z + depth + 0.00035]}
         size={[0.175, 0.11]} material={detail.scuff} />}
       <mesh position={[x, open.y + 0.147, PANEL_Z + open.depth + 0.0003]}
@@ -173,9 +208,9 @@ export function CallPlate({
     <group name="call-plate">
       <SurfaceDetail at={[x, y, z + size[2] / 2 - 0.004]} size={[size[0] + 0.017, size[1] + 0.019]}
         rotation={[0, Math.PI, 0]} material={detail.contact} />
-      <Box at={[x, y, z]} size={[...size]} material={materials.darkTrim} />
-      <Box at={[x, y, z - size[2] / 2 - 0.00075]} size={[button + 0.005, button + 0.005, 0.0015]}
-        material={materials.trim} />
+      <Box at={[x, y, z]} size={[...size]} radius={0.003} material={materials.trim} />
+      <Box at={[x, y, z - size[2] / 2 - 0.00075]} radius={0.0006} size={[button + 0.005, button + 0.005, 0.0015]}
+        material={materials.darkTrim} />
       <mesh name="call-button" position={[x, y, z - size[2] / 2 - 0.003]}
         onClick={onCall ? (event) => { event.stopPropagation(); onCall() } : undefined}>
         <boxGeometry args={[button, button, 0.008]} />

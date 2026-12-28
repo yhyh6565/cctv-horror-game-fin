@@ -5,8 +5,11 @@ import * as THREE from 'three'
 import { GESTURE_COLOR } from './config'
 import { HAND_EDGES } from './landmarks'
 import type { SharedPose } from './handSpace'
+import { flattenMarkerCaps, MARKER_RADIUS, markerRadius } from './palmContact'
 
-export function HologramHand({ pose }: { pose: RefObject<SharedPose> }) {
+export function HologramHand({ pose, renderOrder = 0, againstGlass = false }: {
+  pose: RefObject<SharedPose>; renderOrder?: number; againstGlass?: boolean
+}) {
   const lineGeo = useMemo(() => {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(HAND_EDGES.length * 6), 3))
@@ -18,10 +21,12 @@ export function HologramHand({ pose }: { pose: RefObject<SharedPose> }) {
     () => new THREE.LineBasicMaterial({ color: GESTURE_COLOR.none, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }),
     [],
   )
-  const dotMat = useMemo(
-    () => new THREE.MeshBasicMaterial({ color: GESTURE_COLOR.none, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }),
-    [],
-  )
+  const dotMat = useMemo(() => {
+    const dots = new THREE.MeshBasicMaterial({ color: GESTURE_COLOR.none, transparent: true, opacity: .95,
+      blending: THREE.AdditiveBlending, depthWrite: false })
+    if (againstGlass) flattenMarkerCaps(dots)
+    return dots
+  }, [againstGlass])
   const tmp = useMemo(() => new THREE.Object3D(), [])
 
   useFrame(() => {
@@ -43,7 +48,7 @@ export function HologramHand({ pose }: { pose: RefObject<SharedPose> }) {
     if (inst) {
       hw.points.forEach((p, i) => {
         tmp.position.copy(p)
-        tmp.scale.setScalar(i === 0 ? 1.6 : [4, 8, 12, 16, 20].includes(i) ? 1.25 : 1)
+        tmp.scale.setScalar(markerRadius(i) / MARKER_RADIUS)
         tmp.updateMatrix()
         inst.setMatrixAt(i, tmp.matrix)
       })
@@ -52,10 +57,10 @@ export function HologramHand({ pose }: { pose: RefObject<SharedPose> }) {
   })
 
   return (
-    <group ref={group}>
+    <group ref={group} renderOrder={renderOrder}>
       <lineSegments geometry={lineGeo} material={lineMat} frustumCulled={false} />
       <instancedMesh ref={pointsRef} args={[undefined, undefined, 21]} material={dotMat} frustumCulled={false}>
-        <sphereGeometry args={[0.003, 10, 8]} />
+        <sphereGeometry args={[MARKER_RADIUS, 10, 8]} />
       </instancedMesh>
     </group>
   )

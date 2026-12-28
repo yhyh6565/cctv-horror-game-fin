@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
+import { DUEL_GLASS } from '../components/space/duelGlass'
 import { ROOM } from '../components/space/layout'
 import type { StagePlayer } from './presentation'
 
@@ -56,8 +57,9 @@ function paintBeat(word: string) {
   return texture
 }
 
-export function DuelBeat({ player }: { player: StagePlayer }) {
-  const mesh = useRef<THREE.Mesh>(null)
+export function DuelBeat({ player, duelGlass }: { player: StagePlayer; duelGlass: boolean }) {
+  const group = useRef<THREE.Group>(null)
+  const backing = useRef<THREE.MeshBasicMaterial>(null)
   const material = useRef<THREE.MeshBasicMaterial>(null)
   const textures = useRef<THREE.CanvasTexture[]>([])
   useEffect(() => {
@@ -70,17 +72,28 @@ export function DuelBeat({ player }: { player: StagePlayer }) {
     const duel = player.state.duel
     const map = player.phase === 'throw' && duel && !duel.showGuide && duel.phase !== 'missing-at-beat'
       ? textures.current[duel.beat] : undefined
-    if (!mesh.current || !material.current) return
-    mesh.current.visible = !!map
+    if (!group.current || !material.current) return
+    group.current.visible = !!map
     if (!map || material.current.map === map) return
     material.current.map = map
     material.current.needsUpdate = true
+    if (backing.current) {
+      backing.current.map = map
+      backing.current.needsUpdate = true
+    }
   })
 
-  // Cabin coordinates match the glass plane. Transparent pigment is drawn over its reflection.
-  return <mesh ref={mesh} name="duel-glass-beat" visible={false}
-    position={[-ROOM.W / 2 + .005, MARK.y, MARK.z]} rotation={[0, Math.PI / 2, 0]} renderOrder={3}>
-    <planeGeometry args={[MARK.width, MARK.height]} />
-    <meshBasicMaterial ref={material} transparent depthWrite={false} toneMapped={false} />
-  </mesh>
+  // The coating's faint return sits at twice its apparent depth behind the front surface.
+  const reflectedDepth = 2 * DUEL_GLASS.thickness / DUEL_GLASS.ior
+  return <group ref={group} name="duel-glass-beat" visible={false}
+    position={[-ROOM.W / 2, MARK.y, MARK.z]} rotation={[0, Math.PI / 2, 0]}>
+    {duelGlass && <mesh position-z={-reflectedDepth}>
+      <planeGeometry args={[MARK.width, MARK.height]} />
+      <meshBasicMaterial ref={backing} color="#552823" opacity={.37} transparent depthWrite={false} toneMapped={false} />
+    </mesh>}
+    <mesh position-z={duelGlass ? DUEL_GLASS.pigmentLift : .005} renderOrder={DUEL_GLASS.layers.pigment}>
+      <planeGeometry args={[MARK.width, MARK.height]} />
+      <meshBasicMaterial ref={material} transparent depthWrite={false} toneMapped={false} />
+    </mesh>
+  </group>
 }

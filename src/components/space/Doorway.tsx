@@ -32,14 +32,26 @@ const WHITE_FLUTTER = [[0.81, 1.07], [3.21, 3.41], [6.09, 6.43], [8.72, 8.90]] a
 
 const vertexShader = /* glsl */ `
   attribute float leafSide;
+  #ifdef SUMP_FINISH
+  attribute float pipeFinish;
+  #endif
   uniform float leafTravel;
   varying vec3 vPosition;
   varying vec3 vNormal;
   varying float vLeafSide;
   varying float vLeafInset;
+  #ifdef SUMP_FINISH
+  varying float vPipe;
+  varying vec3 vTowardEye;
+  #endif
 
   void main() {
     vPosition = position + vec3(leafSide * leafTravel, 0.0, 0.0);
+    #ifdef SUMP_FINISH
+    vPipe = pipeFinish;
+    vec3 world = (modelMatrix * vec4(vPosition, 1.0)).xyz;
+    vTowardEye = transpose(mat3(modelMatrix)) * (cameraPosition - world);
+    #endif
     vNormal = normal;
     vLeafSide = leafSide;
     vLeafInset = abs(position.x);
@@ -52,6 +64,10 @@ const fragmentShader = /* glsl */ `
   varying vec3 vNormal;
   varying float vLeafSide;
   varying float vLeafInset;
+  #ifdef SUMP_FINISH
+  varying float vPipe;
+  varying vec3 vTowardEye;
+  #endif
   uniform float opening;
   uniform float slit;
   uniform float nearLight;
@@ -60,6 +76,10 @@ const fragmentShader = /* glsl */ `
   uniform float spillLight;
   uniform float cabinWhite;
   uniform sampler2D concrete;
+  #ifdef SUMP_FINISH
+  uniform sampler2D sump;
+  #endif
+  uniform vec2 concreteRepeat;
 
   float pool(vec3 p, vec3 center, vec3 scale) {
     vec3 distanceToCenter = (p - center) * scale;
@@ -116,7 +136,20 @@ const fragmentShader = /* glsl */ `
     gl_FragColor = vec4(0.63, 0.022, 0.092, intensity);
   #else
     vec2 surfaceUv = abs(vNormal.x) > 0.5 ? p.zy : (abs(vNormal.y) > 0.5 ? p.xz : p.xy);
-    float grain = 0.70 + 0.70 * texture2D(concrete, surfaceUv * 1.26).r;
+    // Project the existing concrete at its published tile size. The floor and
+    // wall meet at a recessed joint, visible only where a fixture reaches it.
+    vec3 aggregate = texture2D(concrete, surfaceUv * concreteRepeat).rgb;
+    float value = dot(aggregate, vec3(0.2126, 0.7152, 0.0722));
+    float grain = clamp(0.98 + 3.1 * (value - 0.48), 0.63, 1.32);
+    float jointDistance = abs(vNormal.x) > 0.5 ? p.y - (${BASE})
+      : ${WIDTH / 2} - abs(p.x);
+    float joint = mix(0.49, 1.0, smoothstep(0.0, 0.038, jointDistance));
+    // A shallow construction joint between the three concrete bays gives
+    // the red wash a depth cue. It has no emission of its own.
+    float bay = ${(DOOR.voidDepth / 3).toFixed(3)};
+    float jointZ = min(abs(p.z - bay), abs(p.z - 2.0 * bay));
+    float recess = mix(0.57, 1.0, smoothstep(0.001, 0.0045, jointZ));
+    float surfaceResponse = grain * joint * recess * (vNormal.y < -0.5 ? 0.84 : 1.0);
     // The box faces away from its interior; the floor normal points down.
     vec3 whiteSpill = vNormal.y < -0.5 && p.z < 0.26 ? threshold(p, grain) : vec3(0.0);
     float nearWash = nearLight * pool(p, vec3(-0.18, 0.16, 0.32), vec3(1.37, 1.61, 2.65));
@@ -126,8 +159,40 @@ const fragmentShader = /* glsl */ `
     if (abs(vNormal.x) > 0.5) {
       farWash += farLight * 0.20 * pool(p, vec3(p.x, 1.48, 0.93), vec3(1.0, 2.44, 1.27));
     }
-    float red = (nearWash + middleWash + farWash) * grain;
-    gl_FragColor = vec4(vec3(0.00035, 0.00034, 0.00042) + whiteSpill + vec3(0.29, 0.009, 0.032) * red, 1.0);
+    float red = (nearWash + middleWash + farWash) * surfaceResponse;
+    vec3 bounce = vec3(0.29, 0.009, 0.032) * red;
+    #ifdef SUMP_FINISH
+    if (vPipe > .5) {
+      // Fixed conduits only pick up the nearby wash on the lip facing the lamp.
+      vec3 outward = normalize(vec3(-vNormal.xy, vNormal.z));
+      float rim = max(dot(outward, normalize(vec3(-p.x, .16-p.y, .32-p.z))), 0.);
+      bounce *= (.22 + .94 * rim) * (vPipe > 1.5 ? 1.12 : .83);
+      whiteSpill = vec3(0.);
+    } else if (vNormal.y < -0.5) {
+      vec4 floorPaint = texture2D(sump, vec2(p.x / ${WIDTH} + 0.5, clamp(p.z / 2.7, 0.0, 1.0)));
+      float albedo = floorPaint.r * floorPaint.r;
+      float wet = smoothstep(.08, .92, floorPaint.g);
+      vec3 eye = normalize(vec3(vTowardEye.xy, -vTowardEye.z));
+      // The same fixed red source catches the meniscus and reflects in standing water.
+      float ripple = floorPaint.b - .5;
+      vec3 filmNormal = normalize(vec3(.069 * ripple, 1., .11 * ripple));
+      vec3 reflected = reflect(-eye, filmNormal);
+      vec2 lamp = p.xz + reflected.xz * ((.36 - p.y) / max(.02, reflected.y));
+      // A short segment of the fixture is reflected towards the camera. Tiny surface
+      // undulations break its edge while the darker fractures still show through.
+      vec2 nearest = vec2(clamp(lamp.x, -.21, .055), .48 + lamp.x * .18);
+      vec2 delta = lamp - nearest;
+      float distanceFromTube = length(delta);
+      float core = 1. - smoothstep(.005, .018, distanceFromTube);
+      float skirt = exp(-dot(delta, delta) * 1800.);
+      float gloss = wet * (core * .85 + skirt * .24) * nearWash;
+      bounce *= .14 + 2.68 * albedo;
+      bounce += vec3(.90,.14,.13) * gloss;
+      whiteSpill *= .23 + 2.33 * albedo;
+      whiteSpill += vec3(.018,.021,.018) * wet * exp(-p.z * 13.) * cabinWhite;
+    }
+    #endif
+    gl_FragColor = vec4(max(vec3(0.), vec3(0.00035, 0.00034, 0.00042) + whiteSpill + bounce), 1.0);
   #endif
 
     #include <tonemapping_fragment>
@@ -151,12 +216,42 @@ function fluorescent(t: number, windows: readonly (readonly [number, number])[])
 
 const RESULT_NEAR = [[RESULT_LIGHT.nearOn, RESULT_LIGHT.nearOff]] as const
 
+// The enclosing passage is drawn from its back side. Reverse the pipe faces so
+// concrete and exposed hardware can stay in the same draw and use the same lights.
+function serviceInterior(shell: THREE.BufferGeometry) {
+  shell.setAttribute('pipeFinish', new THREE.Float32BufferAttribute(new Float32Array(shell.attributes.position.count), 1))
+  const parts = [shell]
+  const pipe = (x: number, y: number, start: number, end: number, radius: number, finish: number) => {
+    const g = new THREE.CylinderGeometry(radius, radius, end - start, 12).rotateX(Math.PI / 2)
+      .translate(x, y, -(start + end) / 2)
+    const index = g.index!
+    for (let i = 0; i < index.count; i += 3) {
+      const b = index.getX(i + 1)
+      index.setX(i + 1, index.getX(i + 2))
+      index.setX(i + 2, b)
+    }
+    const n = g.attributes.normal
+    for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i))
+    g.setAttribute('pipeFinish', new THREE.Float32BufferAttribute(new Float32Array(n.count).fill(finish), 1))
+    parts.push(g)
+  }
+  const side = WIDTH / 2
+  pipe(side - .043, .46, .57, 2.90, .037, 1)
+  pipe(side - .022, .63, .67, 2.95, .013, 1)
+  pipe(-side + .033, .35, .83, 2.97, .024, 1)
+  for (const z of [.67, 1.53, 2.42]) pipe(side - .043, .46, z, z + .048, .046, 2)
+  const combined = mergeGeometries(parts)!
+  parts.forEach(part => part.dispose())
+  return combined
+}
+
 // eslint-disable-next-line react-refresh/only-export-components -- One clock and one pair of materials for all doorways.
 export function useDoorwayLighting(
   motion: RefObject<{ gap: number; offset: number }>,
   stage: DuelDoorStage,
   light: MirrorLight,
   concrete: THREE.Texture | null,
+  sump: THREE.Texture | undefined,
   activeSeconds?: () => number,
   changedAt?: number,
   flutterSince?: number,
@@ -164,8 +259,9 @@ export function useDoorwayLighting(
   const timeline = useRef({ stage, startedAt: -1 })
   const cabin = useRef<CabinLighting>({ white: 1, red: 0 })
   const visual = useMemo(() => {
-    const passage = new THREE.BoxGeometry(WIDTH, HEIGHT, DOOR.voidDepth)
+    const shell = new THREE.BoxGeometry(WIDTH, HEIGHT, DOOR.voidDepth)
       .translate(0, BASE + HEIGHT / 2, -DOOR.voidDepth / 2)
+    const passage = sump ? serviceInterior(shell) : shell
     const surfaces = [
       new THREE.PlaneGeometry(DOOR.width - 0.026, 0.475).rotateX(-Math.PI / 2).translate(0, 0.0022, 0.1845),
       new THREE.PlaneGeometry(RAIL_DEPTH + 0.023, 1.04).rotateY(Math.PI / 2).translate(-0.447, 0.52, RAIL_DEPTH / 2),
@@ -183,18 +279,18 @@ export function useDoorwayLighting(
     const uniforms = {
       leafTravel: { value: 0 }, opening: { value: 0 }, stageAge: { value: 0 },
       slit: { value: 0 }, nearLight: { value: 0 }, middleLight: { value: 0 },
-      farLight: { value: 0 }, spillLight: { value: 0 }, concrete: { value: concrete },
-      cabinWhite: { value: 1 },
+      farLight: { value: 0 }, spillLight: { value: 0 }, concrete: { value: concrete }, sump: { value: sump },
+      cabinWhite: { value: 1 }, concreteRepeat: { value: concrete?.repeat ?? new THREE.Vector2(1, 1) },
     }
     const receiving = new THREE.ShaderMaterial({
-      vertexShader, fragmentShader, uniforms, side: THREE.BackSide, visible: false,
+      defines: sump ? { SUMP_FINISH: 1 } : {}, vertexShader, fragmentShader, uniforms, side: THREE.BackSide, visible: false,
     })
     const spill = new THREE.ShaderMaterial({
       defines: { DOOR_SPILL: 1 }, vertexShader, fragmentShader, uniforms,
       visible: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     })
     return { passage, wash, receiving, spill, uniforms, cabin }
-  }, [concrete])
+  }, [concrete, sump])
 
   const activeVisual = useRef<typeof visual | null>(null)
   useEffect(() => {

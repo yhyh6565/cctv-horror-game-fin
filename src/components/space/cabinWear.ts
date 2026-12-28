@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { MIRROR, ROOM } from './layout'
+import { DOOR, MIRROR, ROOM } from './layout'
 
 const SIZE = 384
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
@@ -134,10 +134,8 @@ function floor(x: number, z: number) {
 }
 
 function cabinAtlas() {
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = SIZE * 2
-  const ctx = canvas.getContext('2d')!
-  const pixels = ctx.createImageData(canvas.width, canvas.height)
+  const width = SIZE * 2
+  const pixels = new Uint8ClampedArray(width * width * 4)
   for (let y = 0; y < SIZE; y++) {
     for (let x = 0; x < SIZE; x++) {
       const u = (x + .5) / SIZE - .5
@@ -147,16 +145,25 @@ function cabinAtlas() {
         wall(u * ROOM.W, v * ROOM.H, 2), floor(u * ROOM.W, (v - .5) * ROOM.D),
       ]
       for (const [i, bands] of channels.entries()) {
-        const at = ((y + (i >= 2 ? SIZE : 0)) * canvas.width + x + i % 2 * SIZE) * 4
-        pixels.data[at] = clamp(bands[0]) * 255
-        pixels.data[at + 1] = clamp(bands[1]) * 255
-        pixels.data[at + 2] = clamp(bands[2]) * 255
-        pixels.data[at + 3] = 255
+        const row = width - 1 - (y + (i >= 2 ? SIZE : 0))
+        const at = (row * width + x + i % 2 * SIZE) * 4
+        pixels[at] = clamp(bands[0]) * 255
+        pixels[at + 1] = clamp(bands[1]) * 255
+        pixels[at + 2] = clamp(bands[2]) * 255
+        // Bake only stationary occlusion into the spare channel. Leave the
+        // open part of the sill free to receive light from the doorway.
+        const surfaceWidth = i < 2 ? ROOM.D : ROOM.W
+        const side = (0.5 - Math.abs(u)) * surfaceWidth
+        const ends = i === 3
+          ? Math.min((1 - v) * ROOM.D, Math.abs(u * surfaceWidth) > DOOR.width / 2 ? v * ROOM.D : Infinity)
+          : Math.min(v, 1 - v) * ROOM.H
+        pixels[at + 3] = (0.59 + 0.41 * smooth(Math.min(side, ends) / 0.14)) * 255
       }
     }
   }
-  ctx.putImageData(pixels, 0, 0)
-  const atlas = new THREE.CanvasTexture(canvas)
+  const atlas = new THREE.DataTexture(new Uint8Array(pixels.buffer), width, width)
+  atlas.magFilter = THREE.LinearFilter
+  atlas.needsUpdate = true
   atlas.anisotropy = 8
   // Clamp each quadrant in the shader. Full-atlas mipmaps would mix opposing surfaces at the seams.
   atlas.generateMipmaps = false
@@ -186,7 +193,7 @@ function coatedCabin(base: THREE.MeshStandardMaterial, atlas: THREE.Texture, til
       + shader.fragmentShader.replace('#include <map_fragment>', `
       #include <map_fragment>
       vec2 cabinUv = clamp(${coord}, 0.0, 1.0);
-      vec3 cabinWear = texture2D(cabinAtlas, cabinTile + (cabinUv * ${SIZE - 1}.0 + 0.5) / ${SIZE * 2}.0).rgb;
+      vec4 cabinWear = texture2D(cabinAtlas, cabinTile + (cabinUv * ${SIZE - 1}.0 + 0.5) / ${SIZE * 2}.0);
       float cabinGrain = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
       diffuseColor.rgb = mix(diffuseColor.rgb, cabinDustTint * (0.59 + cabinGrain * 1.30), cabinWear.g * ${rubber ? '0.46' : '0.65'});
       diffuseColor.rgb = mix(diffuseColor.rgb, cabinDryTint * (0.65 + cabinGrain * 1.40), cabinWear.r * ${rubber ? '0.75' : '0.90'});
@@ -198,18 +205,39 @@ function coatedCabin(base: THREE.MeshStandardMaterial, atlas: THREE.Texture, til
     `).replace('#include <metalnessmap_fragment>', `
       #include <metalnessmap_fragment>
       metalnessFactor *= 1.0 - clamp(cabinWear.r * 0.80 + cabinWear.g * 0.65, 0.0, 0.91);
+    `).replace('#include <aomap_fragment>', `
+      #include <aomap_fragment>
+      reflectedLight.indirectDiffuse *= cabinWear.a;
+      reflectedLight.indirectSpecular *= cabinWear.a;
     `)
   }
   material.customProgramCacheKey = () => `cabin-wear:${coord}:${rubber}:${base.customProgramCacheKey()}`
   return material
 }
 
-export function cabinMaterials(steel: THREE.MeshStandardMaterial, lower: THREE.MeshStandardMaterial, rubber: THREE.MeshStandardMaterial) {
+export function cabinMaterials(steel: THREE.MeshStandardMaterial, lower: THREE.MeshStandardMaterial, rubber: THREE.MeshStandardMaterial,
+  painted?: Record<'left' | 'right' | 'rear', THREE.Texture>, wornRubber?: THREE.Texture, rubberNormal?: THREE.Texture) {
   const atlas = cabinAtlas()
   const left = { lower: coatedCabin(lower, atlas, [0, .5], wallCoord), upper: coatedCabin(steel, atlas, [0, .5], wallCoord) }
   const right = { lower: coatedCabin(lower, atlas, [.5, .5], wallCoord), upper: coatedCabin(steel, atlas, [.5, .5], wallCoord) }
   const rear = coatedCabin(lower, atlas, [0, 0], backCoord)
+  if (painted) {
+    for (const [surface, map] of [
+      [left.lower, painted.left], [left.upper, painted.left],
+      [right.lower, painted.right], [right.upper, painted.right], [rear, painted.rear],
+    ] as const) {
+      surface.map = map
+      surface.color.set('#deded0')
+      surface.metalness = .54
+    }
+  }
   const tiles = coatedCabin(rubber, atlas, [.5, 0], floorCoord, true)
+  if (wornRubber) {
+    tiles.map = wornRubber
+    tiles.normalMap = rubberNormal ?? tiles.normalMap
+    tiles.normalScale.set(.85, .85)
+    tiles.color.set('#f5f0dc')
+  }
   return { left, right, rear, tiles, dispose: () => {
     atlas.dispose()
     for (const material of [left.lower, left.upper, right.lower, right.upper, rear, tiles]) material.dispose()
