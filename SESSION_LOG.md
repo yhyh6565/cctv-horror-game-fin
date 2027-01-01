@@ -179,3 +179,8 @@
 **Decisions:** Using HANDOFF.md for session continuity; SESSION_LOG.md for historical record; CLAUDE.md for project-specific rules.
 **Feedback:** —
 **Blockers:** —
+
+## 2027-01-01 — 04C 조명과 05A 손 통합 검증 인계 (YEO-2736·YEO-2712, local)
+- 결정: 조명 C와 동작 줄이기 B, 손 동작과 혈흔 12를 채택했다 ← 객실 분위기와 손·혈흔 비교 결과.
+- 배운 것: 화면 복구 시 승리 동작을 유지하고 손 재질 로딩 실패 후 재시도하는 경로를 통합본에서 보완했다.
+- 열린 것: 사용자가 준비되면 통합본을 웹캠과 소리로 직접 플레이하고, 전달 커밋 게이트와 후반 문답·핏글씨·뒤바뀜을 확인한다.

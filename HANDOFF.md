@@ -1,25 +1,16 @@
 # mirror-vn — HANDOFF
 
-Last session: 2026-12-28 | 04A 머지, 04B 접촉·혈흔 02 승인, [공간 미술 세 장면](docs/environment-art.md#views) 재작업. 05A 홀로그램 02는 외형 승인 상태.
+2027-01-01 기준. 04A와 04B는 main에 병합됐다. 04C 조명과 05A 손 동작은 격리 통합본 v4에서 검증했고 실제 플레이 확인과 전달 커밋·최종 게이트가 남았다.
 
-## Where we left off
+## 다음 행동
 
-[기획](docs/PRD.md)에서 [플레이 설계](docs/player-journey.md), [공간](docs/space-layout.md), [시나리오](docs/scenario.md), [구현 인계](docs/implementation-guide.md), [결정 기준](docs/DECISIONS.md)으로 이어진다. [12월 21일 보관본](docs/outdated-2026-12-21.md)과 [12월 27일 개정 직전 원문](docs/outdated-2026-12-27.md)은 과거 기록이다.
+연희가 준비됐다고 알려주면 아이템 373과 571의 v4에서 웹캠·소리로 직접 플레이하며 조명과 손 동작을 확인한다. 이후 Linear의 완료 조건과 선행 관계를 따른다.
 
-04A는 PR #13(98346d2)으로 머지했다. 두 창 비교와 실제 손·소리 확인을 마쳤다(#401 e15834). 13번 수동 진행과 연속 비김도 반영했다. 후반 문답과 엔딩은 중간 구현이다. 지연된 손 추론과 긴 프레임에서 판정 시계·결과가 멈추는지 후속 검증한다(~/orca/artifacts/cctv-horror-game-fin/YEO-2704/04a-review.md).
+## 현재 상태
 
-손·거울 실험은 main 반영(PR #7·#8). YEO-2711 외형은 승인된 CC0 피부와 손목 6cm를 기준으로 하며, 근접 디테일은 YEO-2712에서 확인한다([PRD §11](docs/PRD.md#11-손)).
-
-## What's next
-
-Linear [YEO-2700](https://linear.app/yeonhee-do/issue/YEO-2700)의 담당 티켓과 선행 관계를 따른다. 04A 작업본과 04C 증분을 가져올 때 공유 공간 패치를 중복 적용하지 않는다.
-
-04B는 Astra High로 세 장면 승인 후 확대한다. 전체 공간 01은 비교 기준이다. [후속 단계](docs/implementation-guide.md#glass-delivery)에서 3번의 기존 복도 창과 질문 생략을 제거한다. [최종 UI](docs/implementation-guide.md#hud-art-review)는 조명 통합 뒤 검토한다.
-
-[실패 연출](docs/player-journey.md#failure)과 [99번 마지막 손](docs/player-journey.md#swapped)은 확정했다. 마지막 손은 직접 조작 가능하고 무입력 시에도 자동 종료한다.
-
-## Context for Claude
-- `docs/PRD.md`가 판정·장면 전환의 단일 출처. 문서에 없는 규칙은 만들지 않는다.
-- 1단계 대결 UI, 공간·카메라 설계, 최종 3D 아트, 게임 연결 범위를 나눴다. UI는 PRD §6, 공간과 아트는 §14.1·§14.2를 따른다. 순서는 Linear를 본다.
-- 옛 구현은 2D 구조라 대부분 새로 쓴다. `cbRef` 패턴만 가져오고 `useGameState.ts`의 20% 랜덤 승리는 재사용 금지. README는 옛 동작 설명이라 코드와 함께 고친다.
-- 기존 운영 주소 https://mirror-vn.vercel.app (12/27 조회 시 404) | 레포: yhyh6565/cctv-horror-game-fin
+- 04B 전체 공간은 PR #14로 병합했다. 배경에 다른 아파트는 보이지 않는다.
+- 04C는 기본 조명 C, 동작 줄이기 B를 채택했다. 아이템 571에서 실기 가독성과 청취가 남았다.
+- 05A는 손 외형, 승리 동작, 주먹 파손과 돌진, 어두운 혈흔 12를 채택했다. 귀신 손의 인식 프레임은 제거하고 유저 손에만 표시한다.
+- 통합 후보와 검증 근거는 `~/orca/artifacts/cctv-horror-game-fin/YEO-2712/approved-integration/REPORT.md`. 본편 후보는 v4이며 각 작업 워크트리의 미커밋 변경을 보존한다. 실웹캠의 손바닥 정지 측정은 완료했지만 직접 조작·실제 청취와 전달 커밋 게이트는 미완이다.
+- 후반 문답·핏글씨와 뒤바뀜은 아직 확인되지 않았다. 패배 질문과 승리 후 의무 문답, 버티기는 같은 엘리베이터 객실에서 진행한다. 자세한 현재 기획은 `docs/PRD.md`, `docs/player-journey.md`, `docs/implementation-guide.md`를 따른다.
+- 브라우저 검증은 headless를 기본으로 하고 사용자 창의 포커스를 빼앗지 않는다. 실제 플레이는 사용자가 준비됐다고 할 때 재개한다.
